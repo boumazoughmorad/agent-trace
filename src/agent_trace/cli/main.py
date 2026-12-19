@@ -12,6 +12,7 @@ import typer
 
 from agent_trace.adapters.antigravity import discover_sessions, parse_session
 from agent_trace.analytics import SessionReport, analyze_session, load_pricing_toml
+from agent_trace.demo import DEMO_SESSION_DIR
 from agent_trace.redaction import redact_home_paths
 from agent_trace.schema import Session
 
@@ -265,9 +266,13 @@ def _print_report_text(report: SessionReport) -> None:
 @app.command()
 def analyze(
     session_id_or_path: Annotated[
-        str,
+        str | None,
         typer.Argument(help="Session UUID (or prefix) or filesystem path."),
-    ],
+    ] = None,
+    demo: Annotated[
+        bool,
+        typer.Option("--demo", help="Analyze the bundled synthetic demo session."),
+    ] = False,
     as_json: Annotated[
         bool,
         typer.Option("--json", help="Emit versioned JSON report (schemaVersion=1)."),
@@ -305,7 +310,13 @@ def analyze(
     ] = 3,
 ) -> None:
     """Run timeline, tools, files, loops [ESTIMATE], and token analytics on a session."""
-    target = _resolve_session_path(session_id_or_path)
+    if demo:
+        target = DEMO_SESSION_DIR
+    elif session_id_or_path is not None:
+        target = _resolve_session_path(session_id_or_path)
+    else:
+        typer.echo("Provide a session id/path or pass --demo.", err=True)
+        raise typer.Exit(code=1)
     try:
         parsed = parse_session(target)
     except FileNotFoundError as exc:
@@ -365,6 +376,10 @@ def serve(
             help="Allow binding non-loopback host and disable Host header check.",
         ),
     ] = False,
+    demo: Annotated[
+        bool,
+        typer.Option("--demo", help="Serve only the bundled synthetic demo session."),
+    ] = False,
 ) -> None:
     """Start the local, read-only web viewer server (no CORS, no writes, no telemetry)."""
     import webbrowser
@@ -386,9 +401,13 @@ def serve(
         )
 
     pricing_map = load_pricing_toml(pricing) if pricing is not None else None
+    effective_roots: list[Path] | None = [] if demo else root
+    effective_extras: list[Path] = list(session_path or [])
+    if demo:
+        effective_extras.append(DEMO_SESSION_DIR)
     app_instance = create_app(
-        roots=root,
-        extra_session_paths=session_path,
+        roots=effective_roots,
+        extra_session_paths=effective_extras,
         allow_unredacted=allow_unredacted,
         unsafe_host=unsafe_host,
         pricing=pricing_map,
