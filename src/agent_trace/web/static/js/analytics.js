@@ -77,8 +77,23 @@ function ContextChart({ tokens }) {
         },
       ],
       axes: [
-        { label: "step_index", stroke: muted, grid: { stroke: grid } },
-        { label: "tokens", stroke: muted, size: 68, grid: { stroke: grid } },
+        {
+          label: "Step index",
+          stroke: muted,
+          font: "12px system-ui, sans-serif",
+          labelFont: "600 12px system-ui, sans-serif",
+          grid: { stroke: grid, width: 1, dash: [3, 3] },
+          ticks: { stroke: grid, width: 1 },
+        },
+        {
+          label: "Context tokens",
+          stroke: muted,
+          size: 72,
+          font: "12px system-ui, sans-serif",
+          labelFont: "600 12px system-ui, sans-serif",
+          grid: { stroke: grid, width: 1, dash: [3, 3] },
+          ticks: { stroke: grid, width: 1 },
+        },
       ],
     };
 

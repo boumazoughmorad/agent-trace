@@ -433,15 +433,17 @@ function SessionView({ sessionId, tab, initialStepSeq }) {
       <${PageHeader}
         breadcrumb=${[
           { label: "Sessions", href: "#/" },
-          { label: meta ? shortId(meta.label) : shortId(sessionId) },
+          { label: meta ? (DEMO_TITLES[meta.label] || shortId(meta.label)) : shortId(sessionId) },
         ]}
-        title=${meta ? meta.label : sessionId}
+        title=${meta ? (DEMO_TITLES[meta.label] || meta.label) : sessionId}
         badges=${meta && html`
-          <${Badge} tone="info">${meta.variant}<//>
+          <${Badge} tone="info" title=${`Raw variant: ${meta.variant}`}>${humanVariant(meta.variant, meta.label)}<//>
           ${meta.format_version_hint && html`<${Badge} tone="accent">${meta.format_version_hint}<//>`}
           ${warningTotal > 0 && html`<${Badge} tone="warn">${warningTotal} warnings<//>`}
         `}
         subtitle=${meta && html`
+          <span class="mono">${meta.label}</span>
+          <span>·</span>
           <span class="mono">${meta.started_at || "—"}</span>
           <span>→</span>
           <span class="mono">${meta.ended_at || "—"}</span>

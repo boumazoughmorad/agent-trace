@@ -800,7 +800,16 @@ pre.code {
 }
 
 .uplot .u-title { color: var(--text); font-size: 13px; }
-.uplot .u-legend { color: var(--text-muted); font-size: 11px; }
+.uplot .u-legend {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: left;
+  margin-bottom: 6px;
+}
+.uplot {
+  display: flex;
+  flex-direction: column-reverse;
+}
 
 /* Responsive (1100px drawer & collapsed sidebar) */
 @media (max-width: 1100px) {
