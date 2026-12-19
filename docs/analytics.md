@@ -54,9 +54,9 @@ When no assistant step carries `usage`, `available` is `false` and `note` is `"n
 | Metric | Type | Definition |
 | :--- | :---: | :--- |
 | `total_input_tokens` / `output_tokens` / `cache_read_tokens` | Exact (raw) | Sum of raw per-turn fields from `Step.usage`. |
-| `turns[]` | Exact (raw) | Per-assistant-turn series; `input_tokens` forms the context growth curve. |
+| `turns[]` | Exact (raw) + **`[ESTIMATE]`** | Per-assistant-turn series (`input_tokens`, `output_tokens`, `cache_read_tokens`, plus `context_size = input_tokens + cache_read_tokens` `[ESTIMATE]`). |
 | `by_model[]` | Exact (raw) | Summed raw counts grouped by `Step.model`. |
-| `largest_jumps[]` | **`[ESTIMATE]`** | Top 5 positive `input_tokens` deltas between consecutive assistant turns. |
-| `detected_drops[]` | **`[ESTIMATE]`** | Negative `input_tokens` deltas `<= -100` (possible compaction), cross-checked with `has_checkpoint_between`. |
+| `largest_jumps[]` | **`[ESTIMATE]`** | Top 5 positive `context_size` deltas between consecutive assistant turns. |
+| `detected_drops[]` | **`[ESTIMATE]`** | Negative `context_size` deltas `<= -100`. Classified as `compaction_confirmed` if a `CHECKPOINT` step lies within `[from_step - 3, to_step + 3]` (default `checkpoint_window_steps = 3`), else `unexplained_drop`. |
 | `estimated_tokens_per_tool_call` | **`[ESTIMATE]`** | `(total_input_tokens + total_output_tokens) / total_tool_calls` (excludes `cache_read_tokens` to avoid double-counting). |
 | `estimated_cost_usd` | **`[ESTIMATE]`** | Computed **only** when `--pricing FILE` is supplied (see `pricing.example.toml`). Treats input, output, and cache-read counts as independent raw quantities. |

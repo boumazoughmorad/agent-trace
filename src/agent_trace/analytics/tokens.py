@@ -1,18 +1,24 @@
 """Token usage and context growth analytics (dec-style transcripts only).
 
 IMPORTANT: Whether Antigravity's ``input_tokens`` includes ``cache_read_tokens``
-is **unverified**. All raw counters are exposed verbatim. Any derived ratio or
-cost treats the fields explicitly as documented below and is labelled ``[ESTIMATE]``.
+is **unverified**. All raw counters are exposed verbatim.
+
+``context_size`` **[ESTIMATE]** is computed as ``input_tokens + cache_read_tokens``
+under the explicit assumption that the two counters are disjoint (suggested by
+``session-d-brain`` where ``cache_read_tokens`` is ~9x ``input_tokens``, still unverified).
 """
 
 from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from agent_trace.schema import Session
+
+DropClassification = Literal["compaction_confirmed", "unexplained_drop"]
 
 
 class ModelPricing(BaseModel):
@@ -24,13 +30,14 @@ class ModelPricing(BaseModel):
 
 
 class TokenTurn(BaseModel):
-    """Per-assistant-turn raw token counts (context curve = ``input_tokens``)."""
+    """Per-assistant-turn raw token counts plus [ESTIMATE] ``context_size``."""
 
     seq: int
     model: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
+    context_size: int = 0
 
 
 class ModelTokenTotal(BaseModel):
@@ -45,12 +52,13 @@ class ModelTokenTotal(BaseModel):
 
 
 class ContextChange(BaseModel):
-    """Jump or drop in ``input_tokens`` between consecutive assistant turns [ESTIMATE]."""
+    """Jump or drop in ``context_size`` between consecutive assistant turns [ESTIMATE]."""
 
     from_step: int
     to_step: int
-    delta_input_tokens: int
+    delta_context_tokens: int
     has_checkpoint_between: bool = False
+    classification: DropClassification | None = None
 
 
 class TokenStats(BaseModel):
@@ -58,6 +66,7 @@ class TokenStats(BaseModel):
 
     available: bool = False
     note: str | None = None
+    checkpoint_window_steps: int = 3
     turns: list[TokenTurn] = Field(default_factory=list)
     total_input_tokens: int = 0
     total_output_tokens: int = 0
@@ -94,16 +103,19 @@ def compute_token_stats(
     pricing: dict[str, ModelPricing] | None = None,
     top_jumps: int = 5,
     drop_min_delta: int = 100,
+    checkpoint_window_steps: int = 3,
 ) -> TokenStats:
     """Compute token usage and context curve analytics for dec-style sessions.
 
+    - ``context_size`` **[ESTIMATE]**: ``input_tokens + cache_read_tokens``
+      (assumes counters are disjoint — suggested by data, unverified).
+    - ``detected_drops`` **[ESTIMATE]**: negative ``context_size`` deltas of at least
+      ``drop_min_delta`` between consecutive turns. Classified as ``compaction_confirmed``
+      when a ``CHECKPOINT`` step falls within ``[from_step - checkpoint_window_steps,
+      to_step + checkpoint_window_steps]`` (default window ``3``), otherwise
+      ``unexplained_drop``.
     - ``estimated_tokens_per_tool_call`` **[ESTIMATE]**:
-      ``(total_input_tokens + total_output_tokens) / total_tool_calls``
-      (excludes ``cache_read_tokens`` to avoid double-counting if already included
-      in ``input_tokens`` — see ``docs/open-questions.md``).
-    - ``detected_drops`` **[ESTIMATE]**: negative ``input_tokens`` deltas of at least
-      ``drop_min_delta`` between consecutive turns (possible compaction), cross-checked
-      with ``CHECKPOINT`` steps in between.
+      ``(total_input_tokens + total_output_tokens) / total_tool_calls``.
     - ``estimated_cost_usd`` **[ESTIMATE]**: computed ONLY when ``pricing`` is supplied
       by the user, treating input/output/cache_read as independent raw counts.
     """
@@ -117,18 +129,26 @@ def compute_token_stats(
         if step.kind == "assistant":
             total_tool_calls += len(step.tool_calls)
             if step.usage is not None:
+                in_tok = step.usage.input_tokens or 0
+                out_tok = step.usage.output_tokens or 0
+                cache_tok = step.usage.cache_read_tokens or 0
                 turns.append(
                     TokenTurn(
                         seq=step.seq,
                         model=step.model,
-                        input_tokens=step.usage.input_tokens or 0,
-                        output_tokens=step.usage.output_tokens or 0,
-                        cache_read_tokens=step.usage.cache_read_tokens or 0,
+                        input_tokens=in_tok,
+                        output_tokens=out_tok,
+                        cache_read_tokens=cache_tok,
+                        context_size=in_tok + cache_tok,
                     )
                 )
 
     if not turns:
-        return TokenStats(available=False, note="not available in this format")
+        return TokenStats(
+            available=False,
+            note="not available in this format",
+            checkpoint_window_steps=checkpoint_window_steps,
+        )
 
     by_model_map: dict[str, ModelTokenTotal] = {}
     total_in = 0
@@ -174,21 +194,39 @@ def compute_token_stats(
 
     jumps: list[ContextChange] = []
     drops: list[ContextChange] = []
+    used_checkpoints: set[int] = set()
     for prev, curr in zip(turns, turns[1:], strict=False):
-        delta = curr.input_tokens - prev.input_tokens
-        has_cp = any(prev.seq < cp < curr.seq for cp in checkpoint_seqs)
-        change = ContextChange(
-            from_step=prev.seq,
-            to_step=curr.seq,
-            delta_input_tokens=delta,
-            has_checkpoint_between=has_cp,
-        )
+        delta = curr.context_size - prev.context_size
+        has_cp_between = any(prev.seq < cp < curr.seq for cp in checkpoint_seqs)
+        matching_cps = [
+            cp
+            for cp in checkpoint_seqs
+            if cp not in used_checkpoints
+            and prev.seq - checkpoint_window_steps <= cp <= curr.seq + checkpoint_window_steps
+        ]
         if delta > 0:
-            jumps.append(change)
+            jumps.append(
+                ContextChange(
+                    from_step=prev.seq,
+                    to_step=curr.seq,
+                    delta_context_tokens=delta,
+                    has_checkpoint_between=has_cp_between,
+                )
+            )
         elif delta <= -drop_min_delta:
-            drops.append(change)
+            if matching_cps:
+                used_checkpoints.update(matching_cps)
+            drops.append(
+                ContextChange(
+                    from_step=prev.seq,
+                    to_step=curr.seq,
+                    delta_context_tokens=delta,
+                    has_checkpoint_between=has_cp_between,
+                    classification="compaction_confirmed" if matching_cps else "unexplained_drop",
+                )
+            )
 
-    jumps.sort(key=lambda c: (-c.delta_input_tokens, c.from_step))
+    jumps.sort(key=lambda c: (-c.delta_context_tokens, c.from_step))
 
     tok_per_call: float | None = None
     if total_tool_calls > 0:
@@ -196,7 +234,11 @@ def compute_token_stats(
 
     return TokenStats(
         available=True,
-        note="raw counts; whether input_tokens includes cache_read_tokens is unverified",
+        note=(
+            "raw counts; context_size = input_tokens + cache_read_tokens [ESTIMATE, "
+            "disjointness unverified]"
+        ),
+        checkpoint_window_steps=checkpoint_window_steps,
         turns=turns,
         total_input_tokens=total_in,
         total_output_tokens=total_out,
