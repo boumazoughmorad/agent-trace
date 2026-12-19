@@ -192,7 +192,7 @@ def main() -> int:
             page.wait_for_timeout(900)
             _save(page, "sessions-list.png")
 
-            # 2. Timeline + inspector (select step #12 parallel edit+write showing tool args & paired results)
+            # 2. Timeline + inspector (step #12: parallel edit+write with args & paired results)
             page.goto(f"{base_url}/#/sessions/{demo_id}/timeline?step=12", wait_until="networkidle")
             page.wait_for_selector(".detail-pane strong.mono", timeout=10000)
             page.wait_for_timeout(300)
