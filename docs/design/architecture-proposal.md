@@ -44,7 +44,7 @@ fixtures/
 | Positional tool call ↔ result pairing | Yes | Improved (if IDs exist in blob) |
 | Load `messages/*.json`, `tasks/*.log`, `*.metadata.json` | Yes | Yes |
 | Timeline, tool stats, file list, search, error summary | Yes | Yes |
-| Recover the 3 omitted steps (`297` vs `294` in `session-c`) | No | Yes |
+| Recover steps omitted from JSONL (seen when SQLite `steps` row count exceeds JSONL line count) | No | Yes |
 | Token counts, model name, cost, exact step durations | No | Only if decoded from `gen_metadata` |
 | Subagent / parent-child session links | No | Investigate `parent_references` |
 | Additional harnesses (Claude Code, Codex, etc.) | No | Planned via `adapters/` |
@@ -68,9 +68,10 @@ A deterministic, composable scrubber in `core/redaction/` with two modes:
 
 ## 7. Test Strategy (Anonymized Fixtures)
 - Build small, synthetic or thoroughly anonymized fixtures in `fixtures/anonymized/` modeled after observed drift:
-  - `jul-2026-style`: includes `EPHEMERAL_MESSAGE`, `GENERIC`, no `CHECKPOINT`/`ERROR_MESSAGE`/`exit_code`, truncated `transcript.jsonl` with stringified `tool_calls[].args`.
-  - `aug-26-style`: includes `CHECKPOINT`, `ERROR_MESSAGE` (`error` + `error_code`), `GREP_SEARCH`, non-monotonic `step_index`.
-  - `aug-27-style`: includes `RUN_COMMAND` with `exit_code: 0` and `RUNNING` background task + matching `messages/*.json` and `tasks/task-*.log` + `*.metadata.json`.
+  - `jul-style`: includes `EPHEMERAL_MESSAGE`, `GENERIC`, no `CHECKPOINT`/`ERROR_MESSAGE`/`exit_code`, truncated `transcript.jsonl` with stringified `tool_calls[].args`.
+  - `aug26-style`: includes `CHECKPOINT`, `ERROR_MESSAGE` (`error` + `error_code`), `GREP_SEARCH`, non-monotonic `step_index`.
+  - `aug27-style`: includes `RUN_COMMAND` with `exit_code: 0` and `RUNNING` background task + matching `messages/*.json` and `tasks/task-*.log` + `*.metadata.json`.
+  - `dec-style`: includes `model`, token fields, parallel multi-call turns, `GENERIC` results with `exit_code`.
   - `malformed-and-unknown`: bad JSON line, unknown `type: "FUTURE_EVENT"`, missing optional fields.
 - Unit tests: parser tolerance, `step_index` sorting, arg normalization, positional pairing, redaction regexes (zero raw secret leakage), and analytics calculations.
 

@@ -110,7 +110,7 @@ Full definitions: [docs/analytics.md](docs/analytics.md).
 - No SQLite/protobuf decoding yet (legacy `.db`/`.pb` files are not parsed).
 - Positional tool call ↔ result pairing (Antigravity JSONL has no `tool_call_id`).
 - No hard-coded model pricing; cost requires a user-supplied TOML file.
-- Whether `input_tokens` includes `cache_read_tokens` is unverified (see [docs/open-questions.md](docs/open-questions.md)).
+- Whether `input_tokens` includes `cache_read_tokens` is unverified (see [docs/design/open-questions.md](docs/design/open-questions.md)).
 
 ## Privacy & Security
 
