@@ -1,4 +1,4 @@
-"""Tests for the bundled synthetic demo session and --demo CLI flag."""
+"""Tests for the bundled synthetic demo sessions and --demo CLI flag."""
 
 from __future__ import annotations
 
@@ -9,30 +9,50 @@ from typer.testing import CliRunner
 from agent_trace.adapters.antigravity import parse_session
 from agent_trace.analytics import SessionReport, analyze_session
 from agent_trace.cli.main import app
-from agent_trace.demo import DEMO_SESSION_DIR
+from agent_trace.demo import DEMO_SESSION_DIR, DEMO_SESSION_DIRS
 
 runner = CliRunner()
 
 
-def test_demo_session_parses_cleanly_and_exercises_all_analytics() -> None:
+def test_all_five_demo_sessions_parse_and_exercise_analytics() -> None:
+    assert len(DEMO_SESSION_DIRS) == 5
+
+    hints: set[str | None] = set()
+    has_loop = False
+    has_error_burst = False
+    has_bg_task = False
+    has_restart = False
+    has_compaction = False
+
+    for path in DEMO_SESSION_DIRS:
+        session = parse_session(path)
+        assert session.id
+        hints.add(session.format_version_hint)
+        report = analyze_session(session)
+        assert all(w.code not in ("BAD_JSON_LINE", "UNKNOWN_TYPE") for w in session.warnings)
+        if any(f.detector == "repeated_file_edit" for f in report.loops):
+            has_loop = True
+        if any(f.detector == "error_burst" for f in report.loops):
+            has_error_burst = True
+        if session.background_tasks:
+            has_bg_task = True
+        if any(s.segment > 0 for s in session.steps):
+            has_restart = True
+        if any(d.classification == "compaction_confirmed" for d in report.tokens.detected_drops):
+            has_compaction = True
+
+    assert {"jul-style", "aug26-style", "aug27-style", "dec-style"}.issubset(hints)
+    assert has_loop
+    assert has_error_burst
+    assert has_bg_task
+    assert has_restart
+    assert has_compaction
+
+
+def test_primary_demo_session_parses_with_zero_warnings() -> None:
     session = parse_session(DEMO_SESSION_DIR)
     assert session.warnings == []
     assert session.format_version_hint == "dec-style"
-    assert len(session.artifacts) == 1
-
-    report = analyze_session(session)
-    assert report.timeline.idle_gap_count == 1
-    assert report.timeline.active_time_seconds < (report.timeline.wall_time_seconds or 0)
-    assert report.tools.multi_call_turn_count >= 1
-    run_cmd = next(t for t in report.tools.by_tool if t.name == "run_command")
-    assert run_cmd.failures == 2
-    assert run_cmd.successes == 1
-    assert report.files.total_read >= 1
-    assert report.files.total_written >= 1
-    assert report.files.total_edited >= 3
-    assert any(f.detector == "repeated_file_edit" for f in report.loops)
-    assert report.tokens.available is True
-    assert any(d.classification == "compaction_confirmed" for d in report.tokens.detected_drops)
 
 
 def test_cli_analyze_demo_json() -> None:

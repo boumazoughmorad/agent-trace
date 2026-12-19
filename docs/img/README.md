@@ -1,9 +1,22 @@
-# Screenshot Placeholders
+# Screenshots & Brand Assets
 
-Capture these screenshots from `agent-trace serve --demo --open` (synthetic data only — safe to commit publicly):
+All images in this directory are generated from the **bundled synthetic demo sessions** (`agent-trace serve --demo`) — zero private data.
 
-1. `sessions-list.png` — Sessions list page showing the bundled `demo-session` and the `"100% local · read-only · redacted"` badge.
-2. `timeline-inspector.png` — Timeline tab with a parallel tool-call step selected and its formatted JSON args / paired result open in the inspector panel.
-3. `analytics-overview.png` — Analytics tab showing the uPlot context-size curve with the confirmed compaction drop marker, wall vs active time strip with the idle gap, tool usage bars, and the `repeated_file_edit` loop finding.
-4. `analytics-dark.png` — Analytics tab in dark mode (`prefers-color-scheme: dark`).
-5. `files-warnings.png` — Files tab showing `calculator.py` edited 3× with `#step` jump buttons.
+## Regenerating Screenshots
+
+```bash
+uv sync --group docs
+uv run playwright install chromium
+uv run python scripts/capture_screenshots.py
+```
+
+## Assets
+
+- `logo.svg` — icon-only trace/timeline mark (works on light and dark backgrounds).
+- `logo-wordmark.svg` — icon + `agent-trace` wordmark.
+- `hero-light.png` / `hero-dark.png` — README hero view (Analytics overview, light & dark).
+- `sessions-list.png` — Sessions discovery table with all 5 synthetic demo sessions.
+- `timeline-inspector.png` — Master-detail timeline with formatted JSON args & paired result.
+- `analytics-overview.png` / `analytics-dark.png` — Context-size curve with confirmed compaction marker, tool usage bars, wall vs active time strip, loops, and token totals.
+- `files-warnings.png` — File touches table with step jump links.
+- `social-preview.png` (`1280×640`) — upload manually in **GitHub → Repository Settings → Social preview**.

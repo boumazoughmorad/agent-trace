@@ -1,5 +1,7 @@
 import { h } from "preact";
+import { useMemo, useState } from "preact/hooks";
 import htm from "htm";
+import { Badge, Card, DataTable, EmptyState } from "./components.js";
 
 const html = htm.bind(h);
 
@@ -7,121 +9,129 @@ const WARNING_EXPLANATIONS = {
   UNKNOWN_TYPE: "An event type not yet mapped in the Antigravity adapter; preserved verbatim in extra.",
   BAD_JSON_LINE: "A line in the transcript JSONL failed to parse and was skipped safely.",
   STEP_INDEX_GAP: "One or more step_index values are absent from the JSONL sequence.",
-  OUT_OF_ORDER_STEP: "Records were flushed out of step_index order; sorted canonically before pairing.",
+  OUT_OF_ORDER_STEP: "Records were flushed out of step_index order; sorted canonically inside each segment.",
   STEP_INDEX_RESTART: "step_index restarted at a newer timestamp; modeled as a separate segment (cause unverified).",
   DUPLICATE_STEP_INDEX: "Multiple records shared the same step_index within one segment; all kept with unique IDs.",
-  UNPAIRED_TOOL_CALL: "A tool call had no matching subsequent tool_result step.",
+  UNPAIRED_TOOL_CALL: "A tool call had no matching subsequent tool_result step inside its segment.",
   TRUNCATED_CONTENT: "Source text or tool args were truncated (e.g. '<truncated N bytes>').",
   FALLBACK_SHORT_TRANSCRIPT: "transcript_full.jsonl was missing; parsed truncated transcript.jsonl instead.",
   STRINGIFIED_ARGS_NORMALIZED: "JSON-stringified values inside tool_calls[].args were decoded.",
 };
 
 export function FilesTab({ files, onJumpStep }) {
-  const list = files && files.files ? files.files : [];
+  const [sortKey, setSortKey] = useState("edit_count");
+  const [sortDir, setSortDir] = useState("desc");
+
+  const onSort = (key) => {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir(key === "path" ? "asc" : "desc");
+    }
+  };
+
+  const rows = useMemo(() => {
+    const list = [...(files && files.files ? files.files : [])];
+    const mul = sortDir === "asc" ? 1 : -1;
+    list.sort((a, b) => {
+      if (sortKey === "path") return a.path.localeCompare(b.path) * mul;
+      return ((a[sortKey] || 0) - (b[sortKey] || 0)) * mul;
+    });
+    return list.map((f) => ({ ...f, _key: f.path }));
+  }, [files, sortKey, sortDir]);
+
+  const columns = [
+    { key: "path", label: "Path", sortable: true, render: (f) => html`<span class="mono">${f.path}</span>` },
+    { key: "read_count", label: "Read", align: "right", sortable: true, render: (f) => html`<span class="num mono">${f.read_count}</span>` },
+    { key: "write_count", label: "Write", align: "right", sortable: true, render: (f) => html`<span class="num mono">${f.write_count}</span>` },
+    { key: "edit_count", label: "Edit", align: "right", sortable: true, render: (f) => html`<span class="num mono">${f.edit_count}</span>` },
+    {
+      key: "first_step",
+      label: "First step",
+      align: "right",
+      sortable: true,
+      render: (f) => html`<button type="button" class="btn btn-sm" onClick=${() => onJumpStep(f.first_step)}>#${f.first_step}</button>`,
+    },
+    {
+      key: "last_step",
+      label: "Last step",
+      align: "right",
+      sortable: true,
+      render: (f) => html`<button type="button" class="btn btn-sm" onClick=${() => onJumpStep(f.last_step)}>#${f.last_step}</button>`,
+    },
+  ];
+
   return html`
-    <div class="card">
-      <div class="controls">
-        <span class="pill">unique: ${files.unique_files}</span>
-        <span class="pill">read: ${files.total_read}</span>
-        <span class="pill">written: ${files.total_written}</span>
-        <span class="pill">edited: ${files.total_edited}</span>
-      </div>
-      ${list.length === 0
-        ? html`<div class="empty-state">No file touches recorded.</div>`
-        : html`
-            <table>
-              <thead>
-                <tr>
-                  <th>Path</th>
-                  <th>Read</th>
-                  <th>Write</th>
-                  <th>Edit</th>
-                  <th>First step</th>
-                  <th>Last step</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${list.map(
-                  (f) => html`
-                    <tr>
-                      <td class="mono">${f.path}</td>
-                      <td class="mono">${f.read_count}</td>
-                      <td class="mono">${f.write_count}</td>
-                      <td class="mono">${f.edit_count}</td>
-                      <td><button onClick=${() => onJumpStep(f.first_step)}>#${f.first_step}</button></td>
-                      <td><button onClick=${() => onJumpStep(f.last_step)}>#${f.last_step}</button></td>
-                    </tr>
-                  `
-                )}
-              </tbody>
-            </table>
-          `}
-    </div>
+    <${Card}
+      title="File Touches"
+      badge=${html`<${Badge}>${files.unique_files} unique<//>`}
+      actions=${html`
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <${Badge}>read ${files.total_read}<//>
+          <${Badge}>write ${files.total_written}<//>
+          <${Badge}>edit ${files.total_edited}<//>
+        </div>
+      `}
+      flush=${true}
+    >
+      <${DataTable}
+        columns=${columns}
+        rows=${rows}
+        sortKey=${sortKey}
+        sortDir=${sortDir}
+        onSort=${onSort}
+        empty=${html`<${EmptyState} title="No file touches recorded" />`}
+      />
+    <//>
   `;
 }
 
 export function WarningsTab({ warnings, warningsByCode, onJumpStep }) {
-  const entries = Object.entries(warningsByCode || {});
+  const grouped = Object.entries(warningsByCode || {}).map(([code, count]) => ({
+    _key: code,
+    code,
+    count,
+    explanation: WARNING_EXPLANATIONS[code] || "Parser warning.",
+  }));
+
+  const groupCols = [
+    { key: "code", label: "Code", render: (r) => html`<${Badge} tone="warn"><span class="mono">${r.code}</span><//>` },
+    { key: "count", label: "Count", align: "right", render: (r) => html`<span class="num mono">${r.count}</span>` },
+    { key: "explanation", label: "Explanation", render: (r) => html`<span class="muted">${r.explanation}</span>` },
+  ];
+
+  const allCols = [
+    { key: "code", label: "Code", render: (w) => html`<span class="mono">${w.code}</span>` },
+    {
+      key: "step_seq",
+      label: "Step",
+      align: "right",
+      render: (w) =>
+        w.step_seq != null
+          ? html`<button type="button" class="btn btn-sm" onClick=${() => onJumpStep(w.step_seq)}>#${w.step_seq}</button>`
+          : html`<span class="muted">—</span>`,
+    },
+    { key: "raw_line", label: "Line", align: "right", render: (w) => html`<span class="mono num muted">${w.raw_line ?? "—"}</span>` },
+    { key: "message", label: "Message", render: (w) => html`<span class="mono small">${w.message}</span>` },
+  ];
+
   return html`
-    <div>
-      <div class="card">
-        <strong>Warnings by Code</strong>
-        ${entries.length === 0
-          ? html`<div class="empty-state">No parse warnings.</div>`
-          : html`
-              <table style="margin-top:8px;">
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Count</th>
-                    <th>Explanation</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${entries.map(
-                    ([code, count]) => html`
-                      <tr>
-                        <td class="mono"><span class="pill pill-est">${code}</span></td>
-                        <td class="mono">${count}</td>
-                        <td class="muted">${WARNING_EXPLANATIONS[code] || "Parser warning."}</td>
-                      </tr>
-                    `
-                  )}
-                </tbody>
-              </table>
-            `}
-      </div>
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <${Card} title="Warnings by Code" badge=${html`<${Badge} tone=${grouped.length ? "warn" : "ok"}>${grouped.length}<//>`} flush=${true}>
+        <${DataTable}
+          columns=${groupCols}
+          rows=${grouped}
+          empty=${html`<${EmptyState} title="No parse warnings">This transcript parsed cleanly.<//>`}
+        />
+      <//>
 
       ${warnings && warnings.length > 0 && html`
-        <div class="card section-gap">
-          <strong>All Warnings (${warnings.length})</strong>
-          <table style="margin-top:8px;">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Step</th>
-                <th>Line</th>
-                <th>Message</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${warnings.map(
-                (w) => html`
-                  <tr>
-                    <td class="mono">${w.code}</td>
-                    <td>
-                      ${w.step_seq != null
-                        ? html`<button onClick=${() => onJumpStep(w.step_seq)}>#${w.step_seq}</button>`
-                        : html`<span class="muted">-</span>`}
-                    </td>
-                    <td class="mono muted">${w.raw_line ?? "-"}</td>
-                    <td class="mono">${w.message}</td>
-                  </tr>
-                `
-              )}
-            </tbody>
-          </table>
-        </div>
+        <${Card} title="All Warnings" badge=${html`<${Badge}>${warnings.length}<//>`} flush=${true}>
+          <${DataTable}
+            columns=${allCols}
+            rows=${warnings.map((w, i) => ({ ...w, _key: `${w.code}-${i}` }))}
+          />
+        <//>
       `}
     </div>
   `;

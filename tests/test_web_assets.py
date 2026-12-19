@@ -22,8 +22,13 @@ def test_serves_index_static_assets_and_api() -> None:
     assert "agent-trace" in index.text
 
     for rel in (
+        "/static/favicon-32.png",
+        "/static/apple-touch-icon.png",
+        "/static/logo-64.png",
         "/static/styles.css",
         "/static/js/api.js",
+        "/static/js/icons.js",
+        "/static/js/components.js",
         "/static/js/app.js",
         "/static/js/timeline.js",
         "/static/js/analytics.js",
@@ -68,3 +73,20 @@ def test_no_inner_html_in_app_ui() -> None:
         assert not forbidden.search(text), f"Unsafe DOM sink found in {path}"
     index_text = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
     assert not forbidden.search(index_text)
+
+
+def test_no_remote_fonts_or_images_in_app_assets() -> None:
+    patterns = [
+        re.compile(r"url\(\s*['\"]?https?://", re.IGNORECASE),
+        re.compile(r"@import\s+['\"]?https?://", re.IGNORECASE),
+        re.compile(r"<link[^>]+href=['\"]?https?://", re.IGNORECASE),
+        re.compile(r"<img[^>]+src=['\"]?https?://", re.IGNORECASE),
+    ]
+    for path in sorted(STATIC_DIR.rglob("*")):
+        if not path.is_file() or "vendor" in path.parts:
+            continue
+        if path.suffix not in {".html", ".css", ".js"}:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for pat in patterns:
+            assert not pat.search(text), f"Remote resource reference found in {path}"

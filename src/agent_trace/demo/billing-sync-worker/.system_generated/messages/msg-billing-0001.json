@@ -1,0 +1,20 @@
+{
+  "id": "msg-billing-0001",
+  "timestamp": "2026-08-27T11:00:42.456789Z",
+  "priority": "MESSAGE_PRIORITY_HIGH",
+  "sender": "billing-sync-worker/task-5",
+  "recipient": "billing-sync-worker",
+  "content": "Integration suite passed.",
+  "renderDetails": {
+    "messageTitle": "Integration tests completed"
+  },
+  "sourceMetadata": {
+    "tool": {
+      "conversationId": "billing-sync-worker",
+      "stepIndex": 5,
+      "toolCall": {
+        "name": "run_command"
+      }
+    }
+  }
+}
