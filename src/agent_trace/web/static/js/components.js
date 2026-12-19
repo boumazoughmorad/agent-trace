@@ -2,7 +2,6 @@ import { h } from "preact";
 import { useState } from "preact/hooks";
 import htm from "htm";
 import {
-  IconBrand,
   IconCheck,
   IconChevronRight,
   IconCopy,
@@ -243,7 +242,7 @@ export function AppShell({ activeNav, version, collapsed, onToggleSidebar, child
     <div class=${`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
       <aside class="sidebar" aria-label="Primary navigation">
         <a href="#/" class="sidebar-brand">
-          <span class="brand-mark"><${IconBrand} size=${14} /></span>
+          <span class="brand-mark"><img src="/static/logo-64.png" alt="" width="24" height="24" /></span>
           <span>agent-trace</span>
         </a>
         <nav class="sidebar-nav">

@@ -28,7 +28,7 @@ function ContextChart({ tokens }) {
       return undefined;
     }
 
-    const accent = readCssToken("--accent", "#0f5298");
+    const accent = readCssToken("--accent", "#1a43e1");
     const ok = readCssToken("--ok", "#156d3b");
     const warn = readCssToken("--warn", "#8a5300");
     const muted = readCssToken("--text-muted", "#5c6673");

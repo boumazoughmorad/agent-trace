@@ -80,6 +80,7 @@ function AboutView({ version }) {
         title="About agent-trace"
         badges=${html`<${Badge} tone="ok">v${version || "0.1.0"}<//>`}
         subtitle="Local-first, read-only viewer and analyzer for AI coding-agent session transcripts."
+        actions=${html`<img src="/static/logo-64.png" alt="agent-trace logo" width="40" height="40" style="border-radius:6px;" />`}
       />
       <div class="analytics-grid">
         <${Card} title="Privacy & Security">

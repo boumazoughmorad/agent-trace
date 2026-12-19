@@ -84,9 +84,8 @@ def _save(page: Page, name: str) -> Path:
 
 
 def _capture_social_preview(base_url: str, hero_path: Path, violations: list[str]) -> None:
-    logo_svg = (OUT_DIR / "logo.svg").read_text(encoding="utf-8")
+    logo_b64 = base64.b64encode((OUT_DIR / "logo.png").read_bytes()).decode("ascii")
     hero_b64 = base64.b64encode(hero_path.read_bytes()).decode("ascii")
-    logo_b64 = base64.b64encode(logo_svg.encode("utf-8")).decode("ascii")
     html = f"""<!doctype html>
 <html>
 <head>
@@ -102,13 +101,13 @@ def _capture_social_preview(base_url: str, hero_path: Path, violations: list[str
   }}
   .left {{ max-width: 470px; }}
   .brand {{ display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }}
-  .brand img {{ width: 64px; height: 64px; }}
-  .brand h1 {{ margin: 0; font-size: 46px; letter-spacing: -0.03em; color: #0f5298; }}
+  .brand img {{ width: 64px; height: 64px; border-radius: 14px; }}
+  .brand h1 {{ margin: 0; font-size: 46px; letter-spacing: -0.03em; color: #1a43e1; }}
   p {{ margin: 0 0 24px; font-size: 22px; line-height: 1.4; color: #37404c; }}
   .pills {{ display: flex; gap: 10px; flex-wrap: wrap; }}
   .pill {{
     font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 6px;
-    background: #e8f0fa; color: #0f5298; border: 1px solid #9ec0e6;
+    background: #eef2fe; color: #1a43e1; border: 1px solid #b3c4f9;
   }}
   .frame {{
     width: 660px; height: 470px; overflow: hidden; border-radius: 10px;
@@ -122,7 +121,7 @@ def _capture_social_preview(base_url: str, hero_path: Path, violations: list[str
 <body>
   <div class="left">
     <div class="brand">
-      <img src="data:image/svg+xml;base64,{logo_b64}" alt="agent-trace logo" />
+      <img src="data:image/png;base64,{logo_b64}" alt="agent-trace logo" />
       <h1>agent-trace</h1>
     </div>
     <p>Local-first, read-only viewer and analyzer for AI coding-agent session transcripts.</p>

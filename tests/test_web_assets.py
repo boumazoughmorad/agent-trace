@@ -22,7 +22,9 @@ def test_serves_index_static_assets_and_api() -> None:
     assert "agent-trace" in index.text
 
     for rel in (
-        "/static/favicon.svg",
+        "/static/favicon-32.png",
+        "/static/apple-touch-icon.png",
+        "/static/logo-64.png",
         "/static/styles.css",
         "/static/js/api.js",
         "/static/js/icons.js",

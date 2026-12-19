@@ -53,11 +53,11 @@
   --text-muted: var(--n-6);
   --text-faint: #636d7a;
 
-  /* Single accent (deep corporate blue) */
-  --accent: #0f5298;
-  --accent-hover: #0c427a;
-  --accent-soft: #e8f0fa;
-  --accent-border: #9ec0e6;
+  /* Single accent derived from brand logo (#1a43e1) */
+  --accent: #1a43e1;
+  --accent-hover: #1536b8;
+  --accent-soft: #eef2fe;
+  --accent-border: #b3c4f9;
 
   /* Semantic status */
   --ok: #156d3b;
@@ -98,10 +98,10 @@
     --text-muted: var(--n-6);
     --text-faint: #8c98a8;
 
-    --accent: #68a4ec;
-    --accent-hover: #89b9f2;
-    --accent-soft: #172b42;
-    --accent-border: #2c527d;
+    --accent: #7d9df8;
+    --accent-hover: #9bb4fa;
+    --accent-soft: #172244;
+    --accent-border: #2c417d;
 
     --ok: #5bc285;
     --ok-soft: #12291c;
@@ -187,15 +187,19 @@ a:hover { text-decoration: underline; }
 }
 .sidebar-brand:hover { text-decoration: none; }
 .brand-mark {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--r-sm);
-  background: var(--accent);
-  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .sidebar-nav {
