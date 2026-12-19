@@ -65,7 +65,7 @@ function AboutView({ version }) {
             <li>Strict Host header validation (DNS-rebinding protection)</li>
             <li>Opaque session IDs (no arbitrary filesystem paths in URLs)</li>
             <li>Home directory paths redacted to <span class="mono">&lt;HOME&gt;</span> by default</li>
-            <li>Transcript text rendered as DOM text nodes only (never innerHTML)</li>
+            <li>Transcript text rendered as plain DOM text nodes only</li>
           </ul>
         <//>
         <${Card} title="Exact vs [ESTIMATE]">

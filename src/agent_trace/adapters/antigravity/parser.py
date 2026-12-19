@@ -561,9 +561,7 @@ def parse_session(path: str | Path) -> Session:
                 is_restart = True
 
             if is_restart:
-                restart_events.append(
-                    (current_segment + 1, line_no, seg_last_line, seg_step_count)
-                )
+                restart_events.append((current_segment + 1, line_no, seg_last_line, seg_step_count))
                 current_segment += 1
                 seg_max_seq = seq
                 seg_max_ts = created_at
