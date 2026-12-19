@@ -19,16 +19,24 @@ function Svg({ size = 16, children, className = "" }) {
   );
 }
 
-export const IconBrand = (p) =>
-  Svg({
-    ...p,
-    children: [
-      h("path", { d: "M4 6h16" }),
-      h("path", { d: "M4 12h10" }),
-      h("path", { d: "M4 18h6" }),
-      h("circle", { cx: 17, cy: 16, r: 3 }),
-    ],
-  });
+export const IconBrand = ({ size = 16, className = "" } = {}) =>
+  h(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 64 64",
+      fill: "currentColor",
+      "aria-hidden": "true",
+      class: className,
+    },
+    [
+      h("rect", { x: 10, y: 14, width: 44, height: 8, rx: 4 }),
+      h("rect", { x: 10, y: 28, width: 30, height: 8, rx: 4 }),
+      h("rect", { x: 10, y: 42, width: 20, height: 8, rx: 4 }),
+      h("circle", { cx: 46, cy: 46, r: 7 }),
+    ]
+  );
 
 export const IconSessions = (p) =>
   Svg({
