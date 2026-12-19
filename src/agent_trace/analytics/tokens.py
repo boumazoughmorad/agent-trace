@@ -196,6 +196,8 @@ def compute_token_stats(
     drops: list[ContextChange] = []
     used_checkpoints: set[int] = set()
     for prev, curr in zip(turns, turns[1:], strict=False):
+        if prev.seq == curr.seq:
+            continue
         delta = curr.context_size - prev.context_size
         has_cp_between = any(prev.seq < cp < curr.seq for cp in checkpoint_seqs)
         matching_cps = [

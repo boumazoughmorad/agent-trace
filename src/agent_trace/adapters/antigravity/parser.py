@@ -492,6 +492,7 @@ def parse_session(path: str | Path) -> Session:
 
     steps: list[Step] = []
     seen_seqs: list[int] = []
+    seq_counts: dict[int, int] = {}
 
     with transcript_path.open("r", encoding="utf-8-sig") as handle:
         for line_no, raw_line in enumerate(handle, start=1):
@@ -527,6 +528,18 @@ def parse_session(path: str | Path) -> Session:
             seq_val = _extract_int(record.get("step_index"))
             seq = seq_val if seq_val is not None else len(steps)
             seen_seqs.append(seq)
+            occ = seq_counts.get(seq, 0) + 1
+            seq_counts[seq] = occ
+            step_id = f"{session_id}:{seq}" if occ == 1 else f"{session_id}:{seq}#{occ}"
+            if occ > 1:
+                warnings.append(
+                    ParseWarning(
+                        code="DUPLICATE_STEP_INDEX",
+                        message=f"Duplicate step_index {seq} (occurrence #{occ})",
+                        raw_line=line_no,
+                        step_seq=seq,
+                    )
+                )
 
             raw_source = record.get("source")
             source: StepSource = (
@@ -640,7 +653,7 @@ def parse_session(path: str | Path) -> Session:
 
             steps.append(
                 Step(
-                    id=f"{session_id}:{seq}",
+                    id=step_id,
                     seq=seq,
                     raw_line=line_no,
                     kind=kind,

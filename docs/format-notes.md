@@ -45,6 +45,7 @@
 - `session-b/transcript_full.jsonl:21` has `step_index=21` (`14:47:41Z`, `VIEW_FILE`), while line `:22` has `step_index=20` (`14:47:32Z`, `PLANNER_RESPONSE`).
 - `session-c/transcript_full.jsonl:180` has `step_index=182` (`14:32:10Z`, `VIEW_FILE`), while line `:181` has `step_index=180` (`14:31:47Z`, `CHECKPOINT`).
 Always sort by `step_index` (not line order) when reconstructing chronological step sequence.
+Duplicate `step_index` values have also been observed in `dec-style` (`session-e-brain`, where a `step_index` range restarted mid-session). Keep all records with stable tie-break (`created_at`, then `raw_line`) and assign unique internal IDs.
 
 ---
 

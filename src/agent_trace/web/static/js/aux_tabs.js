@@ -8,6 +8,7 @@ const WARNING_EXPLANATIONS = {
   BAD_JSON_LINE: "A line in the transcript JSONL failed to parse and was skipped safely.",
   STEP_INDEX_GAP: "One or more step_index values are absent from the JSONL sequence.",
   OUT_OF_ORDER_STEP: "Records were flushed out of step_index order; sorted canonically before pairing.",
+  DUPLICATE_STEP_INDEX: "Multiple records shared the same step_index (e.g. a restarted turn); all kept with unique IDs.",
   UNPAIRED_TOOL_CALL: "A tool call had no matching subsequent tool_result step.",
   TRUNCATED_CONTENT: "Source text or tool args were truncated (e.g. '<truncated N bytes>').",
   FALLBACK_SHORT_TRANSCRIPT: "transcript_full.jsonl was missing; parsed truncated transcript.jsonl instead.",

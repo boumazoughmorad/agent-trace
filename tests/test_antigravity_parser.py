@@ -294,3 +294,20 @@ def test_parse_loads_untruncated_output_from_steps_and_tasks(tmp_path: Path) -> 
     assert step2.tool_result.full_output_from == "tasks/task-2.log"
     assert "content" not in step2.truncated_fields
     assert "other" in step2.truncated_fields
+
+
+def test_parse_duplicate_step_index_warns_keeps_both_and_unique_ids() -> None:
+    session = parse_session(FIXTURES / "duplicate-step-index")
+    assert len(session.steps) == 4
+    assert [s.seq for s in session.steps] == [0, 1, 1, 2]
+    ids = [s.id for s in session.steps]
+    assert len(set(ids)) == 4
+    assert ids[1] != ids[2]
+    assert "DUPLICATE_STEP_INDEX" in _warning_codes(session.warnings)
+    # Stable tie-break: earlier created_at first
+    assert session.steps[1].created_at == "2026-12-19T12:00:01Z"
+    assert session.steps[2].created_at == "2026-12-19T12:00:10Z"
+
+    # Negative case: normal fixture has no DUPLICATE_STEP_INDEX warning
+    clean = parse_session(FIXTURES / "dec-style")
+    assert "DUPLICATE_STEP_INDEX" not in _warning_codes(clean.warnings)
