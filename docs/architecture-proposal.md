@@ -7,6 +7,9 @@
 - **Zero-config discovery**: auto-scan `~/.gemini/antigravity` and `~/.gemini/antigravity-ide` (and `~/.gemini/antigravity-cli` if present), plus allow opening an arbitrary folder path.
 
 ## 2. Proposed Stack (Lightweight Local Tool)
+
+> **Decision: Python (`>= 3.11`)** — The implementation uses Python (`src/` layout, package `agent_trace`, distribution `agent-trace`) managed with `uv` (`pyproject.toml` + `uv.lock`), **Pydantic v2** for the internal schema, **Typer** for the CLI, **pytest** for tests, **ruff** for lint/format, and **mypy** (strict) for type checking. Later phases will add a local **FastAPI** server on `127.0.0.1` and a bundled static web UI. The original Node/TypeScript note below is retained only as discovery history.
+
 - **Backend / Parser / CLI**: Node.js + TypeScript (zero native build deps for v1 JSONL). Built-in `http` or Fastify/Hono serving REST API + static UI assets on `127.0.0.1`.
   - *Alternative*: Go or Rust single binary if distribution size matters more than contributor velocity.
 - **Frontend UI**: Vite + React + TypeScript (or Svelte) — purely static SPA served locally.
