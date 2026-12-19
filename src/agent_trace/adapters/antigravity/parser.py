@@ -11,7 +11,6 @@ from agent_trace.schema import (
     ArtifactRef,
     BackgroundTask,
     ErrorInfo,
-    FileAction,
     FileChange,
     LineRange,
     ParseWarning,
@@ -427,8 +426,7 @@ def _derive_session_id(path: Path, brain_root: Path | None) -> str:
 def _infer_format_hint(steps: list[Step]) -> str | None:
     raw_types = {s.raw_type for s in steps}
     if any(
-        "model" in s.extra or "input_tokens" in s.extra or "output_tokens" in s.extra
-        for s in steps
+        "model" in s.extra or "input_tokens" in s.extra or "output_tokens" in s.extra for s in steps
     ):
         return "dec-style"
     has_exit_code = any(
@@ -530,9 +528,12 @@ def parse_session(path: str | Path) -> Session:
 
             content = record.get("content")
             content_str = content if isinstance(content, str) else None
-            if content_str is not None and _contains_truncation_marker(content_str):
-                if "content" not in truncated_fields:
-                    truncated_fields.append("content")
+            if (
+                content_str is not None
+                and _contains_truncation_marker(content_str)
+                and "content" not in truncated_fields
+            ):
+                truncated_fields.append("content")
 
             thinking_block: ThinkingBlock | None = None
             raw_thinking = record.get("thinking")

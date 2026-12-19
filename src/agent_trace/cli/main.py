@@ -167,8 +167,7 @@ def sessions(
     for ref in refs:
         full_tag = "full" if ref.has_full_transcript else "short"
         typer.echo(
-            f"{ref.id}  {ref.variant:15s}  {_format_mtime(ref.mtime)}  "
-            f"{ref.size:>10d}B  {full_tag}"
+            f"{ref.id}  {ref.variant:15s}  {_format_mtime(ref.mtime)}  {ref.size:>10d}B  {full_tag}"
         )
 
 
