@@ -211,7 +211,16 @@ export function DataTable({ columns, rows, sortKey, sortDir, onSort, onRowClick,
               <tr
                 key=${row._key ?? idx}
                 class=${onRowClick ? "row-clickable" : ""}
+                tabindex=${onRowClick ? 0 : undefined}
                 onClick=${onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown=${onRowClick
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onRowClick(row);
+                      }
+                    }
+                  : undefined}
               >
                 ${columns.map(
                   (col) => html`
@@ -248,7 +257,6 @@ export function AppShell({ activeNav, version, collapsed, onToggleSidebar, child
           </a>
         </nav>
         <div class="sidebar-footer">
-          <div>Local-only · read-only</div>
           <div class="mono muted">${version ? `v${version}` : "0.1.0"}</div>
         </div>
       </aside>
@@ -275,8 +283,8 @@ export function AppShell({ activeNav, version, collapsed, onToggleSidebar, child
         </header>
         <main class="page-content">${children}</main>
         <footer class="app-footer">
-          <span>agent-trace ${version ? `v${version}` : ""} — local-only session viewer</span>
-          <span>Zero CDN · Zero telemetry · MIT License</span>
+          <span>agent-trace ${version ? `v${version}` : ""}</span>
+          <span>MIT License</span>
         </footer>
       </div>
     </div>

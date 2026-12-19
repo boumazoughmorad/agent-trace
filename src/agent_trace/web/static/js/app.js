@@ -15,7 +15,7 @@ import {
   Tabs,
   Toolbar,
 } from "./components.js";
-import { IconSessions, IconShield } from "./icons.js";
+import { IconChevronRight, IconSessions } from "./icons.js";
 import { TimelineTab } from "./timeline.js";
 import { AnalyticsTab } from "./analytics.js";
 import { FilesTab, WarningsTab } from "./aux_tabs.js";
@@ -46,11 +46,37 @@ function shortId(id) {
   return id.length > 22 ? `${id.slice(0, 12)}…${id.slice(-6)}` : id;
 }
 
+const DEMO_TITLES = {
+  "demo-session": "Widget input validation",
+  "invoice-export-refactor": "Invoice CSV export refactor",
+  "auth-migration": "Auth token helper migration",
+  "billing-sync-worker": "Billing worker backoff sync",
+  "flaky-tests-hunt": "Flaky scheduler test hunt",
+};
+
+const VARIANT_LABELS = {
+  "antigravity": "Antigravity",
+  "antigravity-ide": "Antigravity IDE",
+  "antigravity-cli": "Antigravity CLI",
+};
+
+function humanVariant(variant, label) {
+  if (variant === "explicit") {
+    return DEMO_TITLES[label] ? "Demo" : "Custom path";
+  }
+  return VARIANT_LABELS[variant] || variant;
+}
+
+function humanFormat(s) {
+  const hint = s.stats && s.stats.format_version_hint;
+  if (hint) return hint;
+  return s.has_full_transcript ? "Full transcript" : "Short transcript";
+}
+
 function AboutView({ version }) {
   return html`
-    <div>
+    <div class="section-stack">
       <${PageHeader}
-        breadcrumb=${[{ label: "About" }]}
         title="About agent-trace"
         badges=${html`<${Badge} tone="ok">v${version || "0.1.0"}<//>`}
         subtitle="Local-first, read-only viewer and analyzer for AI coding-agent session transcripts."
@@ -106,14 +132,35 @@ function SessionsList() {
   }, []);
 
   useEffect(() => {
+    let alive = true;
     setLoading(true);
     fetchJson("/api/v1/sessions")
       .then((data) => {
-        setSessions(data.sessions || []);
+        if (!alive) return;
+        const list = data.sessions || [];
+        setSessions(list);
         setError(null);
+        // Refresh once after background warming fills exact stats for small sessions
+        if (list.some((s) => !s.stats && s.size <= 262144)) {
+          setTimeout(() => {
+            if (!alive) return;
+            fetchJson("/api/v1/sessions")
+              .then((d2) => {
+                if (alive && d2 && d2.sessions) setSessions(d2.sessions);
+              })
+              .catch(() => {});
+          }, 550);
+        }
       })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (alive) setError(err.message);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const variants = useMemo(() => {
@@ -153,31 +200,53 @@ function SessionsList() {
     return list;
   }, [sessions, search, variant, sortKey, sortDir]);
 
+  const totalBytes = useMemo(
+    () => sessions.reduce((acc, s) => acc + (s.size || 0), 0),
+    [sessions]
+  );
+  const newestMtime = useMemo(
+    () => sessions.reduce((mx, s) => Math.max(mx, s.mtime || 0), 0),
+    [sessions]
+  );
+
   const columns = [
     {
       key: "label",
       label: "Session",
       sortable: true,
-      render: (s) => html`
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span class="mono" title=${s.label}>${shortId(s.label)}</span>
-          <${CopyButton} text=${s.label} label="Copy session id" />
-        </div>
-      `,
+      render: (s) => {
+        const displayTitle = DEMO_TITLES[s.label] || shortId(s.label);
+        return html`
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="min-width:0;">
+              <div style="font-weight:600;color:var(--text);" class="truncate">${displayTitle}</div>
+              <div class="mono muted" style="font-size:11px;display:flex;align-items:center;gap:4px;">
+                <span title=${s.label}>${s.label}</span>
+                <${CopyButton} text=${s.label} label="Copy session id" />
+              </div>
+            </div>
+          </div>
+        `;
+      },
     },
     {
       key: "variant",
-      label: "Variant",
+      label: "Source",
       sortable: true,
-      render: (s) => html`<${Badge} tone="info">${s.variant}<//>`,
+      render: (s) => html`
+        <${Badge} tone="info" title=${`Raw variant: ${s.variant}`}>
+          ${humanVariant(s.variant, s.label)}
+        <//>
+      `,
     },
     {
       key: "format",
       label: "Format",
-      render: (s) =>
-        s.stats && s.stats.format_version_hint
-          ? html`<${Badge} tone="accent">${s.stats.format_version_hint}<//>`
-          : html`<${Badge}>${s.has_full_transcript ? "full" : "short"}<//>`,
+      render: (s) => {
+        const label = humanFormat(s);
+        const tone = s.stats && s.stats.format_version_hint ? "accent" : "neutral";
+        return html`<${Badge} tone=${tone} title=${s.has_full_transcript ? "Uses transcript_full.jsonl" : "Fallback to truncated transcript.jsonl"}>${label}<//>`;
+      },
     },
     {
       key: "mtime",
@@ -197,7 +266,13 @@ function SessionsList() {
       label: "Steps",
       align: "right",
       sortable: true,
-      render: (s) => html`<span class="num">${s.stats ? s.stats.total_steps : "—"}</span>`,
+      render: (s) => {
+        if (s.stats) return html`<span class="num">${s.stats.total_steps}</span>`;
+        if (s.estimated_steps != null) {
+          return html`<span class="num muted" title="Estimated line count (not yet parsed)">~${s.estimated_steps}</span>`;
+        }
+        return html`<span class="muted" title="Too large for automatic preview count">n/a</span>`;
+      },
     },
     {
       key: "warnings",
@@ -205,7 +280,9 @@ function SessionsList() {
       align: "right",
       sortable: true,
       render: (s) => {
-        if (!s.stats) return html`<span class="muted">—</span>`;
+        if (!s.stats) {
+          return html`<span class="muted" title="Open session to compute exact warning count">—</span>`;
+        }
         const w = s.stats.warning_count;
         return w > 0
           ? html`<${Badge} tone="warn">${w}<//>`
@@ -215,21 +292,43 @@ function SessionsList() {
     {
       key: "status",
       label: "Status",
-      render: (s) =>
-        s.has_full_transcript
-          ? html`<${Badge} tone="ok">Ready<//>`
-          : html`<${Badge} tone="warn">Short log<//>`,
+      render: (s) => html`
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span class="small">
+            <span class=${`status-dot ${s.has_full_transcript ? "ok" : "warn"}`}></span>
+            ${s.has_full_transcript ? "Ready" : "Short log"}
+          </span>
+          <span class="row-open-hint">Open <${IconChevronRight} size=${12} /></span>
+        </div>
+      `,
     },
   ];
 
   return html`
     <div>
       <${PageHeader}
-        breadcrumb=${[{ label: "Sessions" }]}
         title="Sessions"
         badges=${html`<${Badge}>${filtered.length}<//>`}
-        subtitle="Metadata-only discovery — transcripts are parsed only when you open a session."
+        subtitle="Metadata-only discovery — transcripts are parsed on demand."
       />
+
+      <div class="kpi-grid">
+        <${KpiCard}
+          label="Sessions"
+          value=${sessions.length}
+          sub=${`${filtered.length} matching filter`}
+        />
+        <${KpiCard}
+          label="Total size"
+          value=${fmtBytes(totalBytes)}
+          sub="Across discovered transcripts"
+        />
+        <${KpiCard}
+          label="Last activity"
+          value=${newestMtime ? fmtDate(newestMtime).slice(0, 10) : "—"}
+          sub=${newestMtime ? `${fmtDate(newestMtime).slice(11)} UTC` : "No sessions found"}
+        />
+      </div>
 
       ${error && html`<div class="alert alert-danger">${error}</div>`}
 
