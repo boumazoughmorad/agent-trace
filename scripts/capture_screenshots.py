@@ -83,6 +83,14 @@ def _save(page: Page, name: str) -> Path:
     return target
 
 
+def _launch_browser(playwright: Any) -> Any:
+    """Launch Playwright Chromium, falling back to system Chrome if not downloaded."""
+    try:
+        return playwright.chromium.launch()
+    except Exception:  # noqa: BLE001
+        return playwright.chromium.launch(channel="chrome")
+
+
 def _capture_social_preview(base_url: str, hero_path: Path, violations: list[str]) -> None:
     logo_b64 = base64.b64encode((OUT_DIR / "logo.png").read_bytes()).decode("ascii")
     hero_b64 = base64.b64encode(hero_path.read_bytes()).decode("ascii")
@@ -101,7 +109,7 @@ def _capture_social_preview(base_url: str, hero_path: Path, violations: list[str
   }}
   .left {{ max-width: 470px; }}
   .brand {{ display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }}
-  .brand img {{ width: 64px; height: 64px; border-radius: 14px; }}
+  .brand img {{ width: 64px; height: 64px; border-radius: 14px; object-fit: cover; }}
   .brand h1 {{ margin: 0; font-size: 46px; letter-spacing: -0.03em; color: #1a43e1; }}
   p {{ margin: 0 0 24px; font-size: 22px; line-height: 1.4; color: #37404c; }}
   .pills {{ display: flex; gap: 10px; flex-wrap: wrap; }}
@@ -110,7 +118,7 @@ def _capture_social_preview(base_url: str, hero_path: Path, violations: list[str
     background: #eef2fe; color: #1a43e1; border: 1px solid #b3c4f9;
   }}
   .frame {{
-    width: 660px; height: 470px; overflow: hidden; border-radius: 10px;
+    width: 660px; height: 412px; overflow: hidden; border-radius: 10px;
     border: 1px solid #cbd2dc; background: #ffffff;
     box-shadow: 0 12px 32px rgba(26, 32, 40, 0.14);
     flex-shrink: 0;
@@ -137,7 +145,7 @@ def _capture_social_preview(base_url: str, hero_path: Path, violations: list[str
 </body>
 </html>"""
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = _launch_browser(p)
         ctx = browser.new_context(viewport={"width": 1280, "height": 640}, device_scale_factor=1)
         page = ctx.new_page()
         page.route("**/*", _guard_local_only(base_url, violations))
@@ -164,7 +172,7 @@ def main() -> int:
         print(f"Capturing from {base_url} ({len(sessions)} demo sessions)...")
 
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = _launch_browser(p)
 
             # Light theme context
             light_ctx = browser.new_context(
@@ -184,10 +192,10 @@ def main() -> int:
             page.wait_for_timeout(900)
             _save(page, "sessions-list.png")
 
-            # 2. Timeline + inspector (select step #12 parallel edit+write or #7 failure)
-            page.goto(f"{base_url}/#/sessions/{demo_id}/timeline?step=1", wait_until="networkidle")
-            page.wait_for_selector(".detail-pane pre.code", timeout=10000)
-            page.wait_for_timeout(250)
+            # 2. Timeline + inspector (select step #12 parallel edit+write showing tool args & paired results)
+            page.goto(f"{base_url}/#/sessions/{demo_id}/timeline?step=12", wait_until="networkidle")
+            page.wait_for_selector(".detail-pane strong.mono", timeout=10000)
+            page.wait_for_timeout(300)
             _save(page, "timeline-inspector.png")
 
             # 3. Analytics overview (light) + hero-light

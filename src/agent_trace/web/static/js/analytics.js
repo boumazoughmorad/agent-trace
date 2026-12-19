@@ -51,7 +51,7 @@ function ContextChart({ tokens }) {
     const width = Math.max(360, el.clientWidth - 4);
     const opts = {
       width,
-      height: 250,
+      height: 195,
       scales: { x: { time: false } },
       series: [
         { label: "step" },
