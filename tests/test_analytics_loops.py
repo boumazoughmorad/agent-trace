@@ -204,3 +204,48 @@ def test_error_burst_positive_and_spread_negative() -> None:
         for f in detect_loops(spread, error_threshold=3, error_window_steps=10)
         if f.detector == "error_burst"
     ] == []
+
+
+def test_loop_detectors_do_not_cross_segments() -> None:
+    """Repeats split across segments (restart) must not aggregate into a single loop finding."""
+    session = Session(
+        id="seg-loop",
+        harness="antigravity",
+        source_path="fake",
+        steps=[
+            Step(
+                id="s:1",
+                seq=1,
+                segment=0,
+                raw_line=1,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                tool_calls=[ToolCall(name="run_command", args={"CommandLine": "pytest"})],
+            ),
+            Step(
+                id="s:2",
+                seq=2,
+                segment=0,
+                raw_line=2,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                tool_calls=[ToolCall(name="run_command", args={"CommandLine": "pytest"})],
+            ),
+            Step(
+                id="s:1#2",
+                seq=1,
+                segment=1,
+                raw_line=3,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                tool_calls=[ToolCall(name="run_command", args={"CommandLine": "pytest"})],
+            ),
+        ],
+    )
+    assert detect_loops(session, repeat_threshold=3, repeat_window_steps=10) == []

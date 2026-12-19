@@ -299,15 +299,102 @@ def test_parse_loads_untruncated_output_from_steps_and_tasks(tmp_path: Path) -> 
 def test_parse_duplicate_step_index_warns_keeps_both_and_unique_ids() -> None:
     session = parse_session(FIXTURES / "duplicate-step-index")
     assert len(session.steps) == 4
+    # Second seq=1 has a newer created_at (12:00:10Z > 12:00:01Z) -> treated as a restart!
+    assert [s.segment for s in session.steps] == [0, 0, 1, 1]
     assert [s.seq for s in session.steps] == [0, 1, 1, 2]
     ids = [s.id for s in session.steps]
     assert len(set(ids)) == 4
-    assert ids[1] != ids[2]
-    assert "DUPLICATE_STEP_INDEX" in _warning_codes(session.warnings)
-    # Stable tie-break: earlier created_at first
-    assert session.steps[1].created_at == "2026-12-19T12:00:01Z"
-    assert session.steps[2].created_at == "2026-12-19T12:00:10Z"
+    assert "STEP_INDEX_RESTART" in _warning_codes(session.warnings)
+    assert "DUPLICATE_STEP_INDEX" not in _warning_codes(session.warnings)
 
-    # Negative case: normal fixture has no DUPLICATE_STEP_INDEX warning
+    # Negative case: normal fixture has no STEP_INDEX_RESTART or DUPLICATE_STEP_INDEX
     clean = parse_session(FIXTURES / "dec-style")
+    assert "STEP_INDEX_RESTART" not in _warning_codes(clean.warnings)
     assert "DUPLICATE_STEP_INDEX" not in _warning_codes(clean.warnings)
+
+
+def test_parse_restart_keeps_segments_ordered_and_pairs_within_segment(tmp_path: Path) -> None:
+    records = [
+        {
+            "step_index": 0,
+            "type": "USER_INPUT",
+            "source": "USER_EXPLICIT",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:00:00Z",
+            "content": "Start",
+        },
+        {
+            "step_index": 1,
+            "type": "PLANNER_RESPONSE",
+            "source": "MODEL",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:00:01Z",
+            "tool_calls": [{"name": "read_file", "args": {"Path": r"C:\Users\demo\a.py"}}],
+        },
+        {
+            "step_index": 2,
+            "type": "GENERIC",
+            "source": "MODEL",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:00:02Z",
+            "content": "ok-seg0",
+        },
+        # Restart: lower step_index with NEWER timestamp
+        {
+            "step_index": 1,
+            "type": "PLANNER_RESPONSE",
+            "source": "MODEL",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:01:00Z",
+            "tool_calls": [{"name": "read_file", "args": {"Path": r"C:\Users\demo\b.py"}}],
+        },
+        {
+            "step_index": 2,
+            "type": "GENERIC",
+            "source": "MODEL",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:01:01Z",
+            "content": "ok-seg1",
+        },
+    ]
+    tf = tmp_path / "transcript_full.jsonl"
+    tf.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+
+    session = parse_session(tmp_path)
+    assert [s.segment for s in session.steps] == [0, 0, 0, 1, 1]
+    assert [s.seq for s in session.steps] == [0, 1, 2, 1, 2]
+    assert "STEP_INDEX_RESTART" in _warning_codes(session.warnings)
+    assert "UNPAIRED_TOOL_CALL" not in _warning_codes(session.warnings)
+    # Pairing must stay inside each segment
+    seg0_res = session.steps[2].tool_result
+    seg1_res = session.steps[4].tool_result
+    assert seg0_res is not None and seg0_res.file_changes[0].path.endswith("a.py")
+    assert seg1_res is not None and seg1_res.file_changes[0].path.endswith("b.py")
+
+
+def test_parse_true_duplicate_within_same_segment_warns(tmp_path: Path) -> None:
+    records = [
+        {
+            "step_index": 0,
+            "type": "USER_INPUT",
+            "source": "USER_EXPLICIT",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:00:00Z",
+            "content": "a",
+        },
+        {
+            "step_index": 0,
+            "type": "USER_INPUT",
+            "source": "USER_EXPLICIT",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:00:00Z",
+            "content": "a-dup",
+        },
+    ]
+    tf = tmp_path / "transcript_full.jsonl"
+    tf.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+
+    session = parse_session(tmp_path)
+    assert [s.segment for s in session.steps] == [0, 0]
+    assert "DUPLICATE_STEP_INDEX" in _warning_codes(session.warnings)
+    assert "STEP_INDEX_RESTART" not in _warning_codes(session.warnings)

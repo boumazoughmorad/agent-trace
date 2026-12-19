@@ -36,6 +36,7 @@ WarningCode = Literal[
     "BAD_JSON_LINE",
     "STEP_INDEX_GAP",
     "OUT_OF_ORDER_STEP",
+    "STEP_INDEX_RESTART",
     "DUPLICATE_STEP_INDEX",
     "UNPAIRED_TOOL_CALL",
     "TRUNCATED_CONTENT",
@@ -143,6 +144,7 @@ class Step(BaseModel):
 
     id: str
     seq: int
+    segment: int = 0
     raw_line: int
     kind: StepKind
     source: StepSource
