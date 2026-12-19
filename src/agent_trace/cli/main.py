@@ -328,5 +328,77 @@ def analyze(
         _print_report_text(report)
 
 
+@app.command()
+def serve(
+    host: Annotated[
+        str,
+        typer.Option("--host", help="Bind host (defaults to 127.0.0.1; other hosts refused)."),
+    ] = "127.0.0.1",
+    port: Annotated[
+        int,
+        typer.Option("--port", min=1, max=65535, help="Port to bind on (default 8765)."),
+    ] = 8765,
+    root: Annotated[
+        list[Path] | None,
+        typer.Option("--root", help="Override root directory to scan (repeatable)."),
+    ] = None,
+    session_path: Annotated[
+        list[Path] | None,
+        typer.Option("--session-path", help="Explicitly register an extra session folder."),
+    ] = None,
+    pricing: Annotated[
+        Path | None,
+        typer.Option("--pricing", help="Optional TOML file with per-1M token prices."),
+    ] = None,
+    open_browser: Annotated[
+        bool,
+        typer.Option("--open/--no-open", help="Open the local URL in the default browser."),
+    ] = False,
+    allow_unredacted: Annotated[
+        bool,
+        typer.Option("--allow-unredacted", help="Allow ?redact=false API queries."),
+    ] = False,
+    unsafe_host: Annotated[
+        bool,
+        typer.Option(
+            "--unsafe-host",
+            help="Allow binding non-loopback host and disable Host header check.",
+        ),
+    ] = False,
+) -> None:
+    """Start the local, read-only web viewer server (no CORS, no writes, no telemetry)."""
+    import webbrowser
+
+    import uvicorn
+
+    from agent_trace.server import create_app
+
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        if not unsafe_host:
+            typer.echo(
+                f"Refusing to bind non-loopback host '{host}'. Pass --unsafe-host to override.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        typer.echo(
+            f"WARNING: Binding non-loopback host '{host}' with --unsafe-host enabled!",
+            err=True,
+        )
+
+    pricing_map = load_pricing_toml(pricing) if pricing is not None else None
+    app_instance = create_app(
+        roots=root,
+        extra_session_paths=session_path,
+        allow_unredacted=allow_unredacted,
+        unsafe_host=unsafe_host,
+        pricing=pricing_map,
+    )
+    url = f"http://{host}:{port}/"
+    typer.echo(f"agent-trace listening at {url} (read-only, Ctrl+C to stop)")
+    if open_browser:
+        webbrowser.open(url)
+    uvicorn.run(app_instance, host=host, port=port, log_level="warning")
+
+
 if __name__ == "__main__":
     app()

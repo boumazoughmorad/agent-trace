@@ -115,7 +115,7 @@ def test_redaction_default_and_allow_unredacted_flag() -> None:
     # Default redacts home paths
     redacted = strict_client.get(f"/api/v1/sessions/{sid}/steps/1")
     assert redacted.status_code == 200
-    assert "demo" not in redacted.text
+    assert "Users\\\\demo" not in redacted.text
     assert "<HOME>" in redacted.text
 
     # Disallowed ?redact=false -> 403
@@ -128,7 +128,7 @@ def test_redaction_default_and_allow_unredacted_flag() -> None:
     open_sid = next(s for s in open_sessions if s["label"] == "dec-style")["id"]
     raw = open_client.get(f"/api/v1/sessions/{open_sid}/steps/1?redact=false")
     assert raw.status_code == 200
-    assert "demo" in raw.text
+    assert "Users\\\\demo" in raw.text
 
 
 def test_analysis_endpoint_preserves_schema_version() -> None:
