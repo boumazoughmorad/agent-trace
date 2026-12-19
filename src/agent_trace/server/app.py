@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
@@ -21,7 +22,30 @@ from agent_trace.schema import Session, Step
 
 _ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]", "::1"})
 _PREVIEW_CHARS = 240
+_MAX_LINE_COUNT_BYTES = 5 * 1024 * 1024
+_MAX_BG_PARSE_BYTES = 256 * 1024
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
+
+
+def _estimate_transcript_lines(session_path: Path, size: int) -> int | None:
+    """Cheaply count newline-delimited lines without parsing JSON (bounded size)."""
+    if size > _MAX_LINE_COUNT_BYTES:
+        return None
+    if session_path.is_file():
+        target = session_path
+    else:
+        brain_logs = session_path / ".system_generated" / "logs"
+        search_dir = brain_logs if brain_logs.is_dir() else session_path
+        full = search_dir / "transcript_full.jsonl"
+        short = search_dir / "transcript.jsonl"
+        target = full if full.is_file() else short
+    if not target.is_file():
+        return None
+    try:
+        with target.open("rb") as fh:
+            return sum(1 for line in fh if line.strip())
+    except OSError:
+        return None
 
 
 def _make_opaque_id(path: Path) -> str:
@@ -240,12 +264,18 @@ def create_app(
     def list_sessions() -> dict[str, Any]:
         registry = _collect_registry()
         items: list[dict[str, Any]] = []
+        to_warm: list[SessionRef] = []
         for opaque_id, ref in sorted(
             registry.items(),
             key=lambda kv: kv[1].mtime,
             reverse=True,
         ):
             cached = cache.peek_stats(ref)
+            est_steps: int | None = None
+            if cached is None:
+                est_steps = _estimate_transcript_lines(ref.path, ref.size)
+                if ref.size <= _MAX_BG_PARSE_BYTES:
+                    to_warm.append(ref)
             items.append(
                 {
                     "id": opaque_id,
@@ -254,9 +284,20 @@ def create_app(
                     "mtime": ref.mtime,
                     "size": ref.size,
                     "has_full_transcript": ref.has_full_transcript,
+                    "estimated_steps": est_steps,
                     "stats": cached,
                 }
             )
+        if to_warm:
+
+            def _warm_cache(refs: list[SessionRef]) -> None:
+                for r in refs[:12]:
+                    try:
+                        cache.get_parsed(r)
+                    except OSError:
+                        continue
+
+            threading.Thread(target=_warm_cache, args=(to_warm,), daemon=True).start()
         return {"sessions": items}
 
     @app.get("/api/v1/sessions/{session_id}")
