@@ -2,13 +2,41 @@ import { h } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { fetchJson } from "./api.js";
+import {
+  Badge,
+  Card,
+  CopyButton,
+  EmptyState,
+  FilterChips,
+  SearchInput,
+  Toolbar,
+} from "./components.js";
+import { IconClose, KindIcon } from "./icons.js";
 
 const html = htm.bind(h);
-const ROW_H = 54;
+const ROW_H = 52;
 const OVERSCAN = 8;
 const PAGE_SIZE = 250;
 
-function StepDetail({ sessionId, seq }) {
+const KIND_OPTIONS = [
+  { value: "", label: "All" },
+  { value: "user", label: "User" },
+  { value: "assistant", label: "Assistant" },
+  { value: "tool_result", label: "Tool" },
+  { value: "checkpoint", label: "Checkpoint" },
+  { value: "error", label: "Error" },
+  { value: "system", label: "System" },
+];
+
+function kindTone(kind) {
+  if (kind === "error") return "danger";
+  if (kind === "checkpoint") return "warn";
+  if (kind === "assistant") return "accent";
+  if (kind === "user") return "info";
+  return "neutral";
+}
+
+function StepDetail({ sessionId, seq, onClose }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState(null);
 
@@ -25,119 +53,158 @@ function StepDetail({ sessionId, seq }) {
   }, [sessionId, seq]);
 
   if (seq == null) {
-    return html`<div class="card empty-state">Select a step to inspect details.</div>`;
+    return html`
+      <aside class="detail-pane closed">
+        <${EmptyState} title="Select a step">
+          <span class="small">Click any row on the left to inspect text, thinking, args, and results.</span>
+        <//>
+      </aside>
+    `;
   }
   if (error) {
-    return html`<div class="card"><div class="error-banner">${error}</div></div>`;
+    return html`
+      <aside class="detail-pane">
+        <div class="alert alert-danger">${error}</div>
+      </aside>
+    `;
   }
   if (!detail) {
-    return html`<div class="card empty-state">Loading step #${seq}…</div>`;
+    return html`
+      <aside class="detail-pane">
+        <div class="empty-state small">Loading step #${seq}…</div>
+      </aside>
+    `;
   }
 
   const hasExtra = detail.extra && Object.keys(detail.extra).length > 0;
   const truncSet = new Set(detail.truncated_fields || []);
 
   return html`
-    <div class="card detail-panel">
-      <div class="controls" style="margin-bottom:8px;">
-        <strong>Step #${detail.seq}</strong>
-        <span class="pill pill-accent">${detail.kind}</span>
-        <span class="pill mono">${detail.raw_type}</span>
-        <span class="pill">${detail.status}</span>
-        ${detail.model && html`<span class="pill">${detail.model}</span>`}
-        ${detail.created_at && html`<span class="mono muted">${detail.created_at}</span>`}
+    <aside class="detail-pane" aria-label="Step detail">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong class="mono">Step #${detail.seq}</strong>
+          <${Badge} tone=${kindTone(detail.kind)}>${detail.kind}<//>
+          <${Badge}><span class="mono">${detail.raw_type}</span><//>
+          ${detail.segment > 0 && html`<${Badge} tone="warn">seg ${detail.segment}<//>`}
+          ${detail.model && html`<${Badge} tone="info">${detail.model}<//>`}
+        </div>
+        <button
+          type="button"
+          class="btn btn-icon btn-ghost detail-close-btn"
+          onClick=${onClose}
+          aria-label="Close detail"
+        >
+          <${IconClose} size=${15} />
+        </button>
+      </div>
+
+      <div class="small muted mono" style="display:flex;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border);">
+        <span>status: ${detail.status}</span>
+        ${detail.created_at && html`<span>${detail.created_at}</span>`}
+        ${detail.usage && html`
+          <span>in:${detail.usage.input_tokens ?? "-"} out:${detail.usage.output_tokens ?? "-"} cache:${detail.usage.cache_read_tokens ?? "-"}</span>
+        `}
       </div>
 
       ${detail.truncated_fields && detail.truncated_fields.length > 0 && html`
-        <div class="error-banner" style="background:var(--warn-soft);border-color:var(--warn);color:var(--warn);">
-          Truncated in source: ${detail.truncated_fields.join(", ")}
+        <div class="alert alert-warn" style="margin-top:10px;">
+          Truncated in source: <span class="mono">${detail.truncated_fields.join(", ")}</span>
         </div>
       `}
 
       ${detail.warnings && detail.warnings.length > 0 && html`
-        <div class="section-gap">
-          <strong>Step warnings</strong>
-          <ul>
-            ${detail.warnings.map(
-              (w) => html`<li class="mono">${w.code}: ${w.message}</li>`
-            )}
+        <div class="detail-section">
+          <div class="detail-section-head"><span>Warnings</span></div>
+          <ul class="small mono" style="margin:0;padding-left:18px;">
+            ${detail.warnings.map((w) => html`<li>${w.code}: ${w.message}</li>`)}
           </ul>
         </div>
       `}
 
-      ${detail.usage && html`
-        <div class="controls">
-          <span class="pill">in: ${detail.usage.input_tokens ?? "-"}</span>
-          <span class="pill">out: ${detail.usage.output_tokens ?? "-"}</span>
-          <span class="pill">cache_read: ${detail.usage.cache_read_tokens ?? "-"}</span>
-        </div>
-      `}
-
       ${detail.error && html`
-        <div class="section-gap">
-          <strong>Error (code: ${detail.error.code ?? "-"})</strong>
+        <div class="detail-section">
+          <div class="detail-section-head"><span>Error (code ${detail.error.code ?? "-"})</span></div>
           <pre class="code">${detail.error.message}</pre>
         </div>
       `}
 
       ${detail.text != null && html`
-        <div class="section-gap">
-          <strong>Content ${truncSet.has("content") ? html`<span class="pill pill-est">truncated</span>` : ""}</strong>
+        <div class="detail-section">
+          <div class="detail-section-head">
+            <span>Text ${truncSet.has("content") ? html`<${Badge} tone="warn">truncated<//>` : ""}</span>
+            <${CopyButton} text=${detail.text} label="Copy text" />
+          </div>
           <pre class="code">${detail.text}</pre>
         </div>
       `}
 
       ${detail.thinking && html`
-        <details class="section-gap">
-          <summary style="cursor:pointer;font-weight:600;">
-            Thinking ${detail.thinking.truncated ? html`<span class="pill pill-est">truncated</span>` : ""}
+        <details class="detail-section">
+          <summary class="detail-section-head" style="cursor:pointer;">
+            <span>Thinking ${detail.thinking.truncated ? html`<${Badge} tone="warn">truncated<//>` : ""}</span>
           </summary>
           <pre class="code">${detail.thinking.text}</pre>
         </details>
       `}
 
       ${detail.tool_calls && detail.tool_calls.length > 0 && html`
-        <div class="section-gap">
-          <strong>Tool Calls (${detail.tool_calls.length})</strong>
-          ${detail.tool_calls.map(
-            (tc) => html`
-              <div style="margin-top:8px;">
-                <span class="pill pill-accent mono">${tc.name}</span>
-                ${tc.paired_step_seq != null && html`<span class="muted"> → step #${tc.paired_step_seq}</span>`}
-                <pre class="code">${JSON.stringify(tc.args, null, 2)}</pre>
+        <div class="detail-section">
+          <div class="detail-section-head"><span>Tool calls (${detail.tool_calls.length})</span></div>
+          ${detail.tool_calls.map((tc) => {
+            const argsJson = JSON.stringify(tc.args, null, 2);
+            return html`
+              <div style="margin-bottom:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <${Badge} tone="accent"><span class="mono">${tc.name}</span><//>
+                    ${tc.paired_step_seq != null && html`<span class="small muted mono">→ #${tc.paired_step_seq}</span>`}
+                  </div>
+                  <${CopyButton} text=${argsJson} label="Copy args JSON" />
+                </div>
+                <pre class="code">${argsJson}</pre>
               </div>
-            `
-          )}
+            `;
+          })}
         </div>
       `}
 
       ${detail.tool_result && html`
-        <div class="section-gap">
-          <strong>
-            Tool Result (${detail.tool_result.category})
-            ${detail.tool_result.exit_code != null ? html` <span class="pill">exit ${detail.tool_result.exit_code}</span>` : ""}
-            ${detail.tool_result.full_output_from ? html` <span class="pill pill-ok">full: ${detail.tool_result.full_output_from}</span>` : ""}
-          </strong>
+        <div class="detail-section">
+          <div class="detail-section-head">
+            <span style="display:flex;align-items:center;gap:6px;">
+              <span>Result (${detail.tool_result.category})</span>
+              ${detail.tool_result.exit_code != null && html`
+                <${Badge} tone=${detail.tool_result.exit_code === 0 ? "ok" : "danger"}>
+                  exit ${detail.tool_result.exit_code}
+                <//>
+              `}
+              ${detail.tool_result.full_output_from && html`
+                <${Badge} tone="ok">aux: ${detail.tool_result.full_output_from}<//>
+              `}
+            </span>
+            <${CopyButton} text=${detail.tool_result.output} label="Copy output" />
+          </div>
           <pre class="code">${detail.tool_result.output}</pre>
         </div>
       `}
 
       ${detail.paired_results && detail.paired_results.length > 0 && html`
-        <div class="section-gap">
-          <strong>Paired Results</strong>
+        <div class="detail-section">
+          <div class="detail-section-head"><span>Paired results</span></div>
           ${detail.paired_results.map(
             (pr) => html`
-              <details style="margin-top:6px;">
-                <summary style="cursor:pointer;">
-                  <span class="mono">${pr.name}</span> → step #${pr.seq}
-                  ${pr.tool_result && pr.tool_result.exit_code != null
-                    ? html` <span class="pill">exit ${pr.tool_result.exit_code}</span>`
-                    : ""}
-                  ${pr.tool_result && pr.tool_result.full_output_from
-                    ? html` <span class="pill pill-ok">aux: ${pr.tool_result.full_output_from}</span>`
-                    : ""}
+              <details style="margin-bottom:6px;">
+                <summary class="small" style="cursor:pointer;display:flex;align-items:center;gap:6px;">
+                  <span class="mono">${pr.name}</span>
+                  <span class="muted mono">→ #${pr.seq}</span>
+                  ${pr.tool_result && pr.tool_result.exit_code != null && html`
+                    <${Badge} tone=${pr.tool_result.exit_code === 0 ? "ok" : "danger"}>
+                      exit ${pr.tool_result.exit_code}
+                    <//>
+                  `}
                 </summary>
-                <pre class="code">${pr.tool_result ? pr.tool_result.output : ""}</pre>
+                <pre class="code" style="margin-top:4px;">${pr.tool_result ? pr.tool_result.output : ""}</pre>
               </details>
             `
           )}
@@ -145,12 +212,12 @@ function StepDetail({ sessionId, seq }) {
       `}
 
       ${hasExtra && html`
-        <details class="section-gap">
-          <summary style="cursor:pointer;font-weight:600;">Raw extra fields</summary>
+        <details class="detail-section">
+          <summary class="detail-section-head" style="cursor:pointer;"><span>Raw extra</span></summary>
           <pre class="code">${JSON.stringify(detail.extra, null, 2)}</pre>
         </details>
       `}
-    </div>
+    </aside>
   `;
 }
 
@@ -171,6 +238,11 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
   const scrollerRef = useRef(null);
   const searchInputRef = useRef(null);
 
+  const toolNames = useMemo(
+    () => (analysis && analysis.tools ? analysis.tools.by_tool.map((t) => t.name) : []),
+    [analysis]
+  );
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
@@ -181,11 +253,6 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  const toolNames = useMemo(
-    () => (analysis && analysis.tools ? analysis.tools.by_tool.map((t) => t.name) : []),
-    [analysis]
-  );
 
   useEffect(() => {
     setSelectedSeq(initialStepSeq);
@@ -229,17 +296,13 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
   }, [sessionId, kind, tool, errorsOnly, query]);
 
   useEffect(() => {
-    if (scrollerRef.current) {
-      setViewportH(scrollerRef.current.clientHeight || 520);
-    }
+    if (scrollerRef.current) setViewportH(scrollerRef.current.clientHeight || 520);
   }, [steps.length]);
 
   useEffect(() => {
     if (selectedSeq == null || !scrollerRef.current || steps.length === 0) return;
     const idx = steps.findIndex((s) => s.seq === selectedSeq);
-    if (idx >= 0) {
-      scrollerRef.current.scrollTop = Math.max(0, idx * ROW_H - 120);
-    }
+    if (idx >= 0) scrollerRef.current.scrollTop = Math.max(0, idx * ROW_H - 120);
   }, [selectedSeq, steps]);
 
   const startIdx = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
@@ -247,25 +310,42 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
   const visible = steps.slice(startIdx, endIdx);
 
   return html`
-    <div>
-      <div class="controls">
-        <select value=${kind} onChange=${(e) => setKind(e.currentTarget.value)}>
-          <option value="">All kinds</option>
-          <option value="user">user</option>
-          <option value="assistant">assistant</option>
-          <option value="tool_result">tool_result</option>
-          <option value="system">system</option>
-          <option value="checkpoint">checkpoint</option>
-          <option value="error">error</option>
-          <option value="unknown">unknown</option>
-        </select>
+    <${Card} flush=${true} className="timeline-card">
+      <${Toolbar}>
+        <form
+          style="display:flex;gap:6px;align-items:center;"
+          onSubmit=${(e) => {
+            e.preventDefault();
+            setQuery(queryInput.trim());
+          }}
+        >
+          <${SearchInput}
+            inputRef=${searchInputRef}
+            value=${queryInput}
+            onInput=${setQueryInput}
+            placeholder="Search text, args, output… (/)"
+          />
+          <button type="submit" class="btn">Search</button>
+          ${query && html`
+            <button type="button" class="btn btn-ghost" onClick=${() => { setQueryInput(""); setQuery(""); }}>
+              Clear
+            </button>
+          `}
+        </form>
 
-        <select value=${tool} onChange=${(e) => setTool(e.currentTarget.value)}>
+        <${FilterChips} options=${KIND_OPTIONS} value=${kind} onChange=${setKind} />
+
+        <select
+          class="select"
+          aria-label="Filter by tool"
+          value=${tool}
+          onChange=${(e) => setTool(e.currentTarget.value)}
+        >
           <option value="">All tools</option>
           ${toolNames.map((t) => html`<option value=${t}>${t}</option>`)}
         </select>
 
-        <label style="display:flex;align-items:center;gap:5px;">
+        <label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
           <input
             type="checkbox"
             checked=${errorsOnly}
@@ -274,29 +354,13 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
           Errors only
         </label>
 
-        <form
-          style="display:flex;gap:6px;"
-          onSubmit=${(e) => {
-            e.preventDefault();
-            setQuery(queryInput.trim());
-          }}
-        >
-          <input
-            ref=${searchInputRef}
-            type="search"
-            placeholder="Server-side search… (press /)"
-            value=${queryInput}
-            onInput=${(e) => setQueryInput(e.currentTarget.value)}
-          />
-          <button type="submit">Search</button>
-          ${query && html`<button type="button" onClick=${() => { setQueryInput(""); setQuery(""); }}>Clear</button>`}
-        </form>
-        <span class="muted">${loading ? "Loading…" : `${total} step(s)`}</span>
-      </div>
+        <div class="toolbar-spacer"></div>
+        <span class="small muted num">${loading ? "Loading…" : `${total} step(s)`}</span>
+      <//>
 
-      ${error && html`<div class="error-banner">${error}</div>`}
+      ${error && html`<div class="alert alert-danger" style="margin:12px;">${error}</div>`}
 
-      <div class="timeline-layout">
+      <div class="timeline-split">
         <div
           class="vscroll"
           ref=${scrollerRef}
@@ -313,22 +377,31 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
               return html`
                 <div
                   key=${`${s.segment ?? 0}:${s.seq}:${idx}`}
+                  role="button"
+                  tabindex="0"
                   class=${`vrow ${isSel ? "selected" : ""} ${s.is_error ? "err-row" : ""} ${isRestartBoundary ? "restart-row" : ""}`}
                   style=${{ top: `${idx * ROW_H}px` }}
                   onClick=${() => { setSelectedSeq(s.seq); setSelectedSeg(s.segment ?? 0); }}
+                  onKeyDown=${(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedSeq(s.seq);
+                      setSelectedSeg(s.segment ?? 0);
+                    }
+                  }}
                 >
                   <div class="vrow-top">
-                    ${isRestartBoundary && html`<span class="pill pill-est">retry/rewind · seg ${s.segment}</span>`}
-                    <span class="mono muted">#${s.seq}</span>
-                    <span class="pill pill-accent">${s.kind}</span>
+                    ${isRestartBoundary && html`<${Badge} tone="warn">retry/rewind · seg ${s.segment}<//>`}
+                    <span class="mono num muted">#${s.seq}</span>
+                    <${KindIcon} kind=${s.kind} size=${13} />
+                    <${Badge} tone=${kindTone(s.kind)}>${s.kind}<//>
                     ${s.tool_names && s.tool_names.length > 0 && html`
-                      <span class="mono">${s.tool_names.join(", ")}</span>
+                      <span class="mono truncate" style="max-width:190px;">${s.tool_names.join(", ")}</span>
                     `}
-                    ${s.delta_seconds != null && html`<span class="muted">+${s.delta_seconds}s</span>`}
-                    ${s.is_error && html`<span class="pill pill-err">error</span>`}
-                    ${s.truncated_fields && s.truncated_fields.length > 0 && html`
-                      <span class="pill pill-est">trunc</span>
-                    `}
+                    <span style="flex:1;"></span>
+                    ${s.is_error && html`<${Badge} tone="danger">error<//>`}
+                    ${s.truncated_fields && s.truncated_fields.length > 0 && html`<${Badge} tone="warn">trunc<//>`}
+                    ${s.delta_seconds != null && html`<span class="mono num muted">+${s.delta_seconds}s</span>`}
                   </div>
                   <div class="vrow-preview">${preview}</div>
                 </div>
@@ -337,8 +410,12 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
           </div>
         </div>
 
-        <${StepDetail} sessionId=${sessionId} seq=${selectedSeq} />
+        <${StepDetail}
+          sessionId=${sessionId}
+          seq=${selectedSeq}
+          onClose=${() => setSelectedSeq(null)}
+        />
       </div>
-    </div>
+    <//>
   `;
 }
