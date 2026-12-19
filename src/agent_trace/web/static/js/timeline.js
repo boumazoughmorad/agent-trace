@@ -165,6 +165,7 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedSeq, setSelectedSeq] = useState(initialStepSeq);
+  const [selectedSeg, setSelectedSeg] = useState(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportH, setViewportH] = useState(520);
   const scrollerRef = useRef(null);
@@ -304,16 +305,20 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
           <div style=${{ height: `${steps.length * ROW_H}px`, position: "relative" }}>
             ${visible.map((s, offset) => {
               const idx = startIdx + offset;
-              const isSel = s.seq === selectedSeq;
+              const prevSeg = idx > 0 ? steps[idx - 1].segment : s.segment;
+              const isRestartBoundary = (s.segment ?? 0) !== (prevSeg ?? 0);
+              const isSel =
+                s.seq === selectedSeq && (selectedSeg == null || (s.segment ?? 0) === selectedSeg);
               const preview = s.text || s.thinking_preview || s.result_preview || "";
               return html`
                 <div
-                  key=${s.seq}
-                  class=${`vrow ${isSel ? "selected" : ""} ${s.is_error ? "err-row" : ""}`}
+                  key=${`${s.segment ?? 0}:${s.seq}:${idx}`}
+                  class=${`vrow ${isSel ? "selected" : ""} ${s.is_error ? "err-row" : ""} ${isRestartBoundary ? "restart-row" : ""}`}
                   style=${{ top: `${idx * ROW_H}px` }}
-                  onClick=${() => setSelectedSeq(s.seq)}
+                  onClick=${() => { setSelectedSeq(s.seq); setSelectedSeg(s.segment ?? 0); }}
                 >
                   <div class="vrow-top">
+                    ${isRestartBoundary && html`<span class="pill pill-est">retry/rewind · seg ${s.segment}</span>`}
                     <span class="mono muted">#${s.seq}</span>
                     <span class="pill pill-accent">${s.kind}</span>
                     ${s.tool_names && s.tool_names.length > 0 && html`

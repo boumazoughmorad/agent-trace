@@ -175,7 +175,7 @@ def detect_loops(
     error_threshold: int = 3,
     error_window_steps: int = 10,
 ) -> list[LoopFinding]:
-    """Run all three [ESTIMATE] loop and error-burst detectors per segment (never crossing restarts)."""
+    """Run all three [ESTIMATE] loop/error detectors per segment (never crossing restarts)."""
     by_segment: dict[int, list[int]] = defaultdict(list)
     for idx, step in enumerate(session.steps):
         by_segment[step.segment].append(idx)

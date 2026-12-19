@@ -161,6 +161,7 @@ def _serialize_step_preview(
     tool_names = [c.name for c in step.tool_calls]
     raw_preview = {
         "seq": step.seq,
+        "segment": step.segment,
         "kind": step.kind,
         "source": step.source,
         "status": step.status,
