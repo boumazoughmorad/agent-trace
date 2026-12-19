@@ -11,6 +11,7 @@ from typing import Annotated, Any
 import typer
 
 from agent_trace.adapters.antigravity import discover_sessions, parse_session
+from agent_trace.analytics import SessionReport, analyze_session, load_pricing_toml
 from agent_trace.redaction import redact_home_paths
 from agent_trace.schema import Session
 
@@ -199,6 +200,134 @@ def summary(
         typer.echo(json.dumps(data, indent=2))
     else:
         _print_summary_text(data)
+
+
+def _print_report_text(report: SessionReport) -> None:
+    typer.echo(f"Session: {report.session_id} ({report.harness})")
+    typer.echo(f"Format hint: {report.format_version_hint or 'unknown'}")
+
+    tl = report.timeline
+    wall = f"{tl.wall_time_seconds}s" if tl.wall_time_seconds is not None else "unknown"
+    typer.echo("\nTimeline:")
+    typer.echo(f"  wall_time: {wall} (1s precision)")
+    typer.echo(
+        f"  active_time [ESTIMATE]: {tl.active_time_seconds}s "
+        f"(idle_threshold={tl.idle_threshold_seconds}s, idle_gaps={tl.idle_gap_count})"
+    )
+
+    tools = report.tools
+    typer.echo("\nTools:")
+    typer.echo(
+        f"  total_calls: {tools.total_calls}, error_steps: {tools.error_step_count}, "
+        f"multi_call_turns: {tools.multi_call_turn_count}, max_per_turn: {tools.max_calls_per_turn}"
+    )
+    for t in tools.by_tool:
+        typer.echo(
+            f"  {t.name}: calls={t.calls} ok={t.successes} fail={t.failures} unpaired={t.unpaired}"
+        )
+
+    files = report.files
+    typer.echo("\nFiles:")
+    typer.echo(
+        f"  unique={files.unique_files} read={files.total_read} "
+        f"written={files.total_written} edited={files.total_edited}"
+    )
+
+    typer.echo("\nLoops [ESTIMATE]:")
+    if report.loops:
+        for f in report.loops:
+            typer.echo(
+                f"  [{f.detector}] steps {f.start_step}-{f.end_step} (x{f.count}): {f.summary}"
+            )
+    else:
+        typer.echo("  (none)")
+
+    tok = report.tokens
+    typer.echo("\nTokens:")
+    if not tok.available:
+        typer.echo(f"  {tok.note or 'not available in this format'}")
+    else:
+        typer.echo(
+            f"  input={tok.total_input_tokens} output={tok.total_output_tokens} "
+            f"cache_read={tok.total_cache_read_tokens}"
+        )
+        typer.echo(f"  note: {tok.note}")
+        if tok.estimated_tokens_per_tool_call is not None:
+            typer.echo(
+                f"  tokens_per_tool_call [ESTIMATE]: {tok.estimated_tokens_per_tool_call:.1f}"
+            )
+        if tok.detected_drops:
+            typer.echo(f"  context_drops [ESTIMATE]: {len(tok.detected_drops)}")
+        if tok.estimated_cost_usd is not None:
+            typer.echo(
+                f"  cost_usd [ESTIMATE]: ${tok.estimated_cost_usd:.6f} ({tok.pricing_note})"
+            )
+
+
+@app.command()
+def analyze(
+    session_id_or_path: Annotated[
+        str,
+        typer.Argument(help="Session UUID (or prefix) or filesystem path."),
+    ],
+    as_json: Annotated[
+        bool,
+        typer.Option("--json", help="Emit versioned JSON report (schemaVersion=1)."),
+    ] = False,
+    idle_threshold: Annotated[
+        int,
+        typer.Option(
+            "--idle-threshold",
+            min=1,
+            help="Idle gap threshold in seconds for active_time [ESTIMATE] (default 300).",
+        ),
+    ] = 300,
+    pricing: Annotated[
+        Path | None,
+        typer.Option(
+            "--pricing",
+            help="Optional TOML file with per-1M token prices for cost [ESTIMATE].",
+        ),
+    ] = None,
+    no_redact_home: Annotated[
+        bool,
+        typer.Option("--no-redact-home", help="Do not replace user home paths with <HOME>."),
+    ] = False,
+    repeat_threshold: Annotated[
+        int,
+        typer.Option("--repeat-threshold", min=2, help="Min repeats for repeated_tool_call."),
+    ] = 3,
+    edit_threshold: Annotated[
+        int,
+        typer.Option("--edit-threshold", min=2, help="Min edits for repeated_file_edit."),
+    ] = 3,
+    error_threshold: Annotated[
+        int,
+        typer.Option("--error-threshold", min=2, help="Min failures for error_burst."),
+    ] = 3,
+) -> None:
+    """Run timeline, tools, files, loops [ESTIMATE], and token analytics on a session."""
+    target = _resolve_session_path(session_id_or_path)
+    try:
+        parsed = parse_session(target)
+    except FileNotFoundError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+
+    pricing_map = load_pricing_toml(pricing) if pricing is not None else None
+    report = analyze_session(
+        parsed,
+        idle_threshold_seconds=idle_threshold,
+        pricing=pricing_map,
+        redact_home=not no_redact_home,
+        repeat_threshold=repeat_threshold,
+        edit_threshold=edit_threshold,
+        error_threshold=error_threshold,
+    )
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+    else:
+        _print_report_text(report)
 
 
 if __name__ == "__main__":
