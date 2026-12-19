@@ -134,17 +134,13 @@ def _step_matches_query(step: Step, query_lower: str) -> bool:
             return True
         if query_lower in json.dumps(call.args, default=str).lower():
             return True
-    if step.tool_result is not None and query_lower in step.tool_result.output.lower():
-        return True
-    return False
+    return step.tool_result is not None and query_lower in step.tool_result.output.lower()
 
 
 def _step_is_error(step: Step) -> bool:
     if step.kind == "error" or step.status == "failed":
         return True
-    if step.tool_result is not None and step.tool_result.exit_code not in (None, 0):
-        return True
-    return False
+    return step.tool_result is not None and step.tool_result.exit_code not in (None, 0)
 
 
 def _warnings_by_code(session: Session) -> dict[str, int]:
