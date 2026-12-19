@@ -62,7 +62,7 @@ ToolResult {
   pairedCallIndex?: number    // index within preceding assistant step's toolCalls
   category: "file_read" | "file_write" | "dir_list" | "search" | "command" | "generic"
   output: string
-  exitCode?: number           // present only on completed RUN_COMMAND in session-c+
+  exitCode?: number           // present only on completed command results in aug27+ / dec-style
   isAsync: boolean            // true when status == "RUNNING"
   fileChanges: FileChange[]   // populated from paired ToolCall args (e.g. TargetFile)
   taskLogRef?: string         // path to .system_generated/tasks/task-<seq>.log
@@ -125,7 +125,7 @@ ParseWarning {
 | `RUN_COMMAND` | `"tool_result"` | `"command"` | Map `exit_code` → `ToolResult.exitCode`; `status=="RUNNING"` → `isAsync=true`, link `task-<seq>.log` |
 | `GENERIC` | `"tool_result"` | `"generic"` | Pair with `manage_task` / `schedule` |
 | `SYSTEM_MESSAGE` | `"system"` | — | Link to `BackgroundTask` via `.system_generated/messages/*.json` when present |
-| `EPHEMERAL_MESSAGE` | `"system"` | — | Preserved with `rawType="EPHEMERAL_MESSAGE"` (`session-a`) |
+| `EPHEMERAL_MESSAGE` | `"system"` | — | Preserved with `rawType="EPHEMERAL_MESSAGE"` (`jul-style`) |
 | `CONVERSATION_HISTORY` | `"system"` | — | Preserved with `rawType="CONVERSATION_HISTORY"` |
 | `KNOWLEDGE_ARTIFACTS` | `"system"` | — | Empty `content` allowed |
 | `CHECKPOINT` | `"checkpoint"` | — | `content` → `Step.text` |
