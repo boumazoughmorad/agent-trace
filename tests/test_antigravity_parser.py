@@ -206,10 +206,13 @@ def test_parse_dec_style_multi_call_and_token_extras() -> None:
     assert len(session.steps) == 8
 
     first_assistant = next(s for s in session.steps if s.seq == 1)
-    assert first_assistant.extra["model"] == "demo-model"
-    assert first_assistant.extra["input_tokens"] == 1200
-    assert first_assistant.extra["output_tokens"] == 80
-    assert first_assistant.extra["cache_read_tokens"] == 400
+    assert first_assistant.model == "demo-model"
+    assert first_assistant.usage is not None
+    assert first_assistant.usage.input_tokens == 1200
+    assert first_assistant.usage.output_tokens == 80
+    assert first_assistant.usage.cache_read_tokens == 400
+    assert "model" not in first_assistant.extra
+    assert "input_tokens" not in first_assistant.extra
     assert [c.paired_step_seq for c in first_assistant.tool_calls] == [2, 3]
 
     read_res = next(s for s in session.steps if s.seq == 2)
@@ -229,3 +232,65 @@ def test_parse_dec_style_multi_call_and_token_extras() -> None:
     cmd_res = next(s for s in session.steps if s.seq == 6)
     assert cmd_res.tool_result is not None
     assert cmd_res.tool_result.exit_code == 0
+
+
+def test_parse_loads_untruncated_output_from_steps_and_tasks(tmp_path: Path) -> None:
+    logs_dir = tmp_path / ".system_generated" / "logs"
+    steps_dir = tmp_path / ".system_generated" / "steps" / "1"
+    tasks_dir = tmp_path / ".system_generated" / "tasks"
+    logs_dir.mkdir(parents=True)
+    steps_dir.mkdir(parents=True)
+    tasks_dir.mkdir(parents=True)
+
+    (steps_dir / "output.txt").write_text("FULL_STEP_OUTPUT", encoding="utf-8")
+    (tasks_dir / "task-2.log").write_text("FULL_TASK_LOG", encoding="utf-8")
+
+    records = [
+        {
+            "step_index": 0,
+            "type": "PLANNER_RESPONSE",
+            "source": "MODEL",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:00:00Z",
+            "tool_calls": [
+                {"name": "run_command", "args": {"CommandLine": "echo hi"}},
+                {"name": "run_command", "args": {"CommandLine": "echo bg"}},
+            ],
+        },
+        {
+            "step_index": 1,
+            "type": "GENERIC",
+            "source": "MODEL",
+            "status": "DONE",
+            "created_at": "2026-12-19T12:00:01Z",
+            "content": "head\n<truncated 100 bytes>\ntail",
+            "truncated_fields": ["content"],
+        },
+        {
+            "step_index": 2,
+            "type": "RUN_COMMAND",
+            "source": "MODEL",
+            "status": "RUNNING",
+            "created_at": "2026-12-19T12:00:02Z",
+            "content": "head\n<truncated 200 bytes>\ntail",
+            "truncated_fields": ["content", "other"],
+        },
+    ]
+    (logs_dir / "transcript_full.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in records),
+        encoding="utf-8",
+    )
+
+    session = parse_session(tmp_path)
+    step1 = next(s for s in session.steps if s.seq == 1)
+    assert step1.tool_result is not None
+    assert step1.tool_result.output == "FULL_STEP_OUTPUT"
+    assert step1.tool_result.full_output_from == "steps/1/output.txt"
+    assert "content" not in step1.truncated_fields
+
+    step2 = next(s for s in session.steps if s.seq == 2)
+    assert step2.tool_result is not None
+    assert step2.tool_result.output == "FULL_TASK_LOG"
+    assert step2.tool_result.full_output_from == "tasks/task-2.log"
+    assert "content" not in step2.truncated_fields
+    assert "other" in step2.truncated_fields

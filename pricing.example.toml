@@ -1,0 +1,10 @@
+# Example pricing table for `agent-trace analyze --pricing pricing.example.toml`.
+# ALL VALUES BELOW ARE COMPLETELY FAKE PLACEHOLDERS — replace with your own rates!
+# Prices are USD per 1,000,000 tokens.
+# NOTE: Whether Antigravity `input_tokens` includes `cache_read_tokens` is unverified;
+# cost estimates treat all three fields as independent raw quantities [ESTIMATE].
+
+[models."demo-model"]
+input_per_1m = 1.00
+output_per_1m = 2.00
+cache_read_per_1m = 0.10

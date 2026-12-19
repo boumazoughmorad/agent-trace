@@ -26,3 +26,4 @@ Items that could not be verified from the inspected files alone. Do **not** assu
 
 ## 4. Ecosystem
 17. **Licenses & feature overlap**: Verify exact licenses and current Antigravity format support of `kenn-io/agentsview` and `mjacobs/agy-reader` before deciding whether to reuse ideas or differentiate further.
+18. **`input_tokens` vs `cache_read_tokens` overlap (`dec-style`)**: Does `PLANNER_RESPONSE.input_tokens` already include `cache_read_tokens`, or are they disjoint? Currently **unverified**; `agent-trace` reports raw values and excludes `cache_read_tokens` from `estimated_tokens_per_tool_call`.

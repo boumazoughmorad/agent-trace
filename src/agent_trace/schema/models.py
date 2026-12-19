@@ -72,6 +72,18 @@ class ThinkingBlock(BaseModel):
     truncated: bool = False
 
 
+class TokenUsage(BaseModel):
+    """Raw token counts emitted by a model step (units as reported by harness).
+
+    Note: Whether ``input_tokens`` includes ``cache_read_tokens`` is unverified
+    for Antigravity dec-style transcripts; raw values are stored unmodified.
+    """
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cache_read_tokens: int | None = None
+
+
 class ToolCall(BaseModel):
     """Tool invocation requested by an assistant step."""
 
@@ -92,6 +104,7 @@ class ToolResult(BaseModel):
     is_async: bool = False
     file_changes: list[FileChange] = Field(default_factory=list)
     task_log_ref: str | None = None
+    full_output_from: str | None = None
 
 
 class BackgroundTask(BaseModel):
@@ -137,6 +150,8 @@ class Step(BaseModel):
     raw_type: str
     text: str | None = None
     thinking: ThinkingBlock | None = None
+    model: str | None = None
+    usage: TokenUsage | None = None
     tool_calls: list[ToolCall] = Field(default_factory=list)
     tool_result: ToolResult | None = None
     error: ErrorInfo | None = None

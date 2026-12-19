@@ -20,6 +20,7 @@ from agent_trace.schema import (
     StepSource,
     StepStatus,
     ThinkingBlock,
+    TokenUsage,
     ToolCall,
     ToolCategory,
     ToolResult,
@@ -41,6 +42,10 @@ _ENVELOPE_KEYS = frozenset(
         "error",
         "error_code",
         "exit_code",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
     }
 )
 
@@ -356,6 +361,37 @@ def _load_background_tasks(brain_root: Path, steps: list[Step]) -> list[Backgrou
     return [by_seq[seq] for seq in sorted(by_seq)]
 
 
+def _load_untruncated_outputs(brain_root: Path, steps: list[Step]) -> None:
+    """Replace truncated tool_result outputs with full aux files when available."""
+    sys_gen = brain_root / ".system_generated"
+    for step in steps:
+        if step.kind != "tool_result" or step.tool_result is None:
+            continue
+        is_content_truncated = "content" in step.truncated_fields or _contains_truncation_marker(
+            step.tool_result.output
+        )
+        if not is_content_truncated:
+            continue
+
+        step_out = sys_gen / "steps" / str(step.seq) / "output.txt"
+        task_log = sys_gen / "tasks" / f"task-{step.seq}.log"
+        candidates: list[tuple[Path, str]] = [
+            (step_out, f"steps/{step.seq}/output.txt"),
+            (task_log, f"tasks/task-{step.seq}.log"),
+        ]
+        for candidate_path, rel_label in candidates:
+            if not candidate_path.is_file():
+                continue
+            try:
+                full_text = candidate_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            step.tool_result.output = full_text
+            step.tool_result.full_output_from = rel_label
+            step.truncated_fields = [f for f in step.truncated_fields if f != "content"]
+            break
+
+
 def _pair_tool_calls(steps: list[Step], warnings: list[ParseWarning]) -> None:
     """Positionally pair assistant tool_calls with subsequent tool_result steps."""
     i = 0
@@ -425,9 +461,7 @@ def _derive_session_id(path: Path, brain_root: Path | None) -> str:
 
 def _infer_format_hint(steps: list[Step]) -> str | None:
     raw_types = {s.raw_type for s in steps}
-    if any(
-        "model" in s.extra or "input_tokens" in s.extra or "output_tokens" in s.extra for s in steps
-    ):
+    if any(s.model is not None or s.usage is not None for s in steps):
         return "dec-style"
     has_exit_code = any(
         s.tool_result is not None and s.tool_result.exit_code is not None for s in steps
@@ -589,6 +623,21 @@ def parse_session(path: str | Path) -> Session:
 
             extra = {k: v for k, v in record.items() if k not in _ENVELOPE_KEYS}
 
+            raw_model = record.get("model")
+            model_name = raw_model if isinstance(raw_model, str) and raw_model else None
+            in_tok = _extract_int(record.get("input_tokens"))
+            out_tok = _extract_int(record.get("output_tokens"))
+            cache_tok = _extract_int(record.get("cache_read_tokens"))
+            usage = (
+                TokenUsage(
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    cache_read_tokens=cache_tok,
+                )
+                if (in_tok is not None or out_tok is not None or cache_tok is not None)
+                else None
+            )
+
             steps.append(
                 Step(
                     id=f"{session_id}:{seq}",
@@ -601,6 +650,8 @@ def parse_session(path: str | Path) -> Session:
                     raw_type=raw_type,
                     text=content_str if kind != "tool_result" else None,
                     thinking=thinking_block,
+                    model=model_name,
+                    usage=usage,
                     tool_calls=tool_calls,
                     tool_result=tool_result,
                     error=error_info,
@@ -638,6 +689,8 @@ def parse_session(path: str | Path) -> Session:
 
     artifacts = _load_artifacts(brain_root) if brain_root is not None else []
     background_tasks = _load_background_tasks(brain_root, steps) if brain_root is not None else []
+    if brain_root is not None:
+        _load_untruncated_outputs(brain_root, steps)
 
     timestamps = [s.created_at for s in steps if s.created_at]
     started_at = min(timestamps) if timestamps else None
