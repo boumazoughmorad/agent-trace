@@ -168,6 +168,18 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportH, setViewportH] = useState(520);
   const scrollerRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const toolNames = useMemo(
     () => (analysis && analysis.tools ? analysis.tools.by_tool.map((t) => t.name) : []),
@@ -269,8 +281,9 @@ export function TimelineTab({ sessionId, initialStepSeq, analysis }) {
           }}
         >
           <input
+            ref=${searchInputRef}
             type="search"
-            placeholder="Server-side search…"
+            placeholder="Server-side search… (press /)"
             value=${queryInput}
             onInput=${(e) => setQueryInput(e.currentTarget.value)}
           />
