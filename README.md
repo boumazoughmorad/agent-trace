@@ -1,25 +1,41 @@
-# agent-trace
+<div align="center">
+  <img src="docs/img/logo.png" alt="agent-trace logo" width="84" />
+  <h1>agent-trace</h1>
+  <p>Local-first, read-only viewer and analyzer for AI coding-agent session transcripts.</p>
+  <p>
+    <a href="https://github.com/boumazoughmorad/agent-trace/actions/workflows/ci.yml"><img src="https://github.com/boumazoughmorad/agent-trace/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" />
+    <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg" alt="Python 3.11 | 3.12 | 3.13" />
+    <img src="https://img.shields.io/badge/privacy-100%25%20local-156d3b.svg" alt="100% local" />
+  </p>
+</div>
 
-Local-first, read-only viewer and analyzer for AI coding-agent session transcripts.
-Inspect timelines, tool calls, file touches, loops, and token/context curves from Google Antigravity transcripts.
-100% offline, zero CDN, no telemetry, home paths redacted by default.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.png" />
+    <img src="docs/img/hero-light.png" alt="agent-trace analytics overview" width="900" />
+  </picture>
+</p>
+
+- **Zero egress, zero telemetry:** runs strictly on `127.0.0.1` with vendored assets, `Host` validation, no CORS, and home paths redacted by default.
+- **Format-drift tolerant:** handles Google Antigravity `jul-style`, `aug26-style`, `aug27-style`, and `dec-style` (`agy 1.6.x`) transcripts, out-of-order flushes, and `step_index` restarts without crashing.
+- **Honest analytics:** every heuristic (`active_time`, loops, `context_size`, compaction drops, optional pricing cost) is explicitly tagged `[ESTIMATE]` with its exact definition.
 
 > **Status:** `0.1.0` alpha — Antigravity JSONL + brain auxiliary files (v1 scope).
 
 ## 30-Second Quickstart (no Antigravity required)
 
 ```bash
-uv tool install agent-trace   # or: pipx install agent-trace
-agent-trace serve --demo --open
-```
-
-From source:
-
-```bash
-git clone https://github.com/boumazough/agent-trace.git
+git clone https://github.com/boumazoughmorad/agent-trace.git
 cd agent-trace
 uv sync
 uv run agent-trace serve --demo --open
+```
+
+Or try directly with `uvx` (without cloning):
+
+```bash
+uvx --from git+https://github.com/boumazoughmorad/agent-trace agent-trace serve --demo --open
 ```
 
 ## CLI Commands
@@ -44,7 +60,20 @@ agent-trace serve --session-path /path/to/brain-folder --pricing pricing.example
 
 ## Screenshots
 
-Placeholders are listed in [docs/img/README.md](docs/img/README.md).
+*All screenshots below are captured from the bundled synthetic demo sessions (`agent-trace serve --demo`).*
+
+### Sessions discovery table
+<img src="docs/img/sessions-list.png" alt="Sessions list view" width="900" />
+
+### Timeline & step inspector
+<img src="docs/img/timeline-inspector.png" alt="Timeline master-detail inspector" width="900" />
+
+### Analytics (light & dark)
+<img src="docs/img/analytics-overview.png" alt="Analytics overview light mode" width="900" />
+<img src="docs/img/analytics-dark.png" alt="Analytics overview dark mode" width="900" />
+
+### File touches
+<img src="docs/img/files-warnings.png" alt="File touches table" width="900" />
 
 ## Why Not X?
 
