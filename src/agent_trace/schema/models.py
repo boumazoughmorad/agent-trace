@@ -104,6 +104,7 @@ class ToolResult(BaseModel):
     is_async: bool = False
     file_changes: list[FileChange] = Field(default_factory=list)
     task_log_ref: str | None = None
+    full_output_from: str | None = None
 
 
 class BackgroundTask(BaseModel):

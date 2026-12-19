@@ -361,6 +361,37 @@ def _load_background_tasks(brain_root: Path, steps: list[Step]) -> list[Backgrou
     return [by_seq[seq] for seq in sorted(by_seq)]
 
 
+def _load_untruncated_outputs(brain_root: Path, steps: list[Step]) -> None:
+    """Replace truncated tool_result outputs with full aux files when available."""
+    sys_gen = brain_root / ".system_generated"
+    for step in steps:
+        if step.kind != "tool_result" or step.tool_result is None:
+            continue
+        is_content_truncated = "content" in step.truncated_fields or _contains_truncation_marker(
+            step.tool_result.output
+        )
+        if not is_content_truncated:
+            continue
+
+        step_out = sys_gen / "steps" / str(step.seq) / "output.txt"
+        task_log = sys_gen / "tasks" / f"task-{step.seq}.log"
+        candidates: list[tuple[Path, str]] = [
+            (step_out, f"steps/{step.seq}/output.txt"),
+            (task_log, f"tasks/task-{step.seq}.log"),
+        ]
+        for candidate_path, rel_label in candidates:
+            if not candidate_path.is_file():
+                continue
+            try:
+                full_text = candidate_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            step.tool_result.output = full_text
+            step.tool_result.full_output_from = rel_label
+            step.truncated_fields = [f for f in step.truncated_fields if f != "content"]
+            break
+
+
 def _pair_tool_calls(steps: list[Step], warnings: list[ParseWarning]) -> None:
     """Positionally pair assistant tool_calls with subsequent tool_result steps."""
     i = 0
@@ -658,6 +689,8 @@ def parse_session(path: str | Path) -> Session:
 
     artifacts = _load_artifacts(brain_root) if brain_root is not None else []
     background_tasks = _load_background_tasks(brain_root, steps) if brain_root is not None else []
+    if brain_root is not None:
+        _load_untruncated_outputs(brain_root, steps)
 
     timestamps = [s.created_at for s in steps if s.created_at]
     started_at = min(timestamps) if timestamps else None
