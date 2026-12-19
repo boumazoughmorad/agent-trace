@@ -13,7 +13,7 @@ import typer
 from agent_trace import __version__
 from agent_trace.adapters.antigravity import discover_sessions, parse_session
 from agent_trace.analytics import SessionReport, analyze_session, load_pricing_toml
-from agent_trace.demo import DEMO_SESSION_DIR
+from agent_trace.demo import DEMO_SESSION_DIR, DEMO_SESSION_DIRS
 from agent_trace.redaction import redact_home_paths
 from agent_trace.schema import Session
 
@@ -426,7 +426,7 @@ def serve(
     effective_roots: list[Path] | None = [] if demo else root
     effective_extras: list[Path] = list(session_path or [])
     if demo:
-        effective_extras.append(DEMO_SESSION_DIR)
+        effective_extras.extend(DEMO_SESSION_DIRS)
     app_instance = create_app(
         roots=effective_roots,
         extra_session_paths=effective_extras,
