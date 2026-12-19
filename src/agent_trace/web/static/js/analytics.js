@@ -250,7 +250,7 @@ export function AnalyticsTab({ analysis, onJumpStep }) {
               return html`<div style=${{ flexGrow: e.delta_seconds, background: bg }} title=${title}></div>`;
             })}
         </div>
-        <div class="small muted">Blue: active delta · Amber: idle gap (&gt; ${tl.idle_threshold_seconds}s)</div>
+        <div class="small muted">Blue: active delta · Amber: idle gap (${">"} ${tl.idle_threshold_seconds}s)</div>
       <//>
 
       <${Card}
