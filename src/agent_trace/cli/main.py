@@ -10,6 +10,7 @@ from typing import Annotated, Any
 
 import typer
 
+from agent_trace import __version__
 from agent_trace.adapters.antigravity import discover_sessions, parse_session
 from agent_trace.analytics import SessionReport, analyze_session, load_pricing_toml
 from agent_trace.demo import DEMO_SESSION_DIR
@@ -21,6 +22,27 @@ app = typer.Typer(
     help="Local-first, read-only analyzer for coding-agent session transcripts.",
     no_args_is_help=True,
 )
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"agent-trace {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            callback=_version_callback,
+            is_eager=True,
+            help="Show agent-trace version and exit.",
+        ),
+    ] = False,
+) -> None:
+    """Local-first, read-only analyzer for coding-agent session transcripts."""
 
 
 def _format_mtime(ts: float) -> str:
