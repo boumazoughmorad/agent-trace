@@ -84,6 +84,12 @@ Observed schema drift across the three dates:
 - `session-a`: has `EPHEMERAL_MESSAGE` (20×), no `CHECKPOINT`, no `ERROR_MESSAGE`, no `GREP_SEARCH`, no `exit_code`.
 - `session-b`: adds `CHECKPOINT` (1×), `ERROR_MESSAGE` (4× with top-level `error` and `error_code`), and `GREP_SEARCH` (5×); drops `EPHEMERAL_MESSAGE`.
 - `session-c`: adds top-level `exit_code` (`int`) on completed `RUN_COMMAND` records (2/8 records; absent when `status=="RUNNING"`).
+- **December 2026 (`agy 1.6.x`, observed in `session-d-brain`, 67 records)**:
+  - `PLANNER_RESPONSE` (20/20) adds top-level `model` (`str`), `input_tokens` (`int`), `output_tokens` (`int`), and `cache_read_tokens` (`int`).
+  - All tool results collapse into `GENERIC` (46/46), with `exit_code` (`int`) on the 24 `run_command` results.
+  - Parallel multi-call turns appear (15/20 assistant turns have >1 call, up to 6 calls/turn); positional pairing matches all 46 calls 1:1.
+  - New tool names: `read_file` (`Path`), `write_file` (`Path`, `Content`, `Overwrite`), `edit_file` (`Path`, `Target`, `Replacement`), `run_command` (`CommandLine`, `WaitMsBeforeAsync`, `BypassSandbox`, `toolSummary`), `search_web` (`query`), `update_steps` (`steps`).
+  - New brain layout additions: `.system_generated/logs/chunks/{transcript,transcript_full}/*.jsonl` and `.system_generated/steps/<step_index>/output.txt`.
 
 ---
 

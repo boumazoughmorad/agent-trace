@@ -3,8 +3,8 @@
 Items that could not be verified from the inspected files alone. Do **not** assume answers without reading the relevant artifacts or decoding protobuf in v2.
 
 ## 1. Transcript Format & Drift
-1. **Format drift beyond `2026-08-27`**: The active root `~/.gemini/antigravity` has 60 sessions from `2026-12` (running `agy 1.6.1`). We intentionally did **not** read those sessions for privacy. Have new event types, tool call IDs, token counts, or model fields been added between August and December 2026?
-2. **Parallel multi-call turns**: In `session-a/b/c`, every `PLANNER_RESPONSE` with `tool_calls` had exactly 1 call (`multi_call_turns = 0`). How are result steps ordered when a single `PLANNER_RESPONSE` issues 2+ parallel tool calls?
+1. ~~**Format drift beyond `2026-08-27`**~~ (**Answered by `session-d-brain`**, `agy 1.6.x`, Dec 2026): `PLANNER_RESPONSE` now includes `model`, `input_tokens`, `output_tokens`, and `cache_read_tokens`; all tool results collapse to `GENERIC` (with `exit_code` on `run_command`); new tool names `read_file`/`write_file`/`edit_file` use `Path`; brain layout adds `logs/chunks/` and `steps/<seq>/output.txt`. Still open: whether `tool_call_id` or `duration` exist in newer versions.
+2. ~~**Parallel multi-call turns**~~ (**Partially answered by `session-d-brain`**): 15/20 assistant turns issued 2–6 parallel tool calls, and positional pairing matched all 46/46 `GENERIC` results cleanly in order. Still open: whether async/slow tool completions can ever reorder `GENERIC` results within a multi-call turn.
 3. **`KNOWLEDGE_ARTIFACTS` content**: Empty in all 4 observed records. Can it ever carry a `content` field or additional keys?
 4. **`ERROR_MESSAGE` error codes**: Only `error_code: 2` was observed (all 4 occurrences in `session-b:148–156`). What is the full enum mapping?
 5. **Non-zero `exit_code` on `RUN_COMMAND`**: Only `exit_code: 0` was observed (`session-c:44`, `:279`). Are failed commands recorded with `exit_code != 0`, or with `ERROR_MESSAGE` / `status: "FAILED"`?
