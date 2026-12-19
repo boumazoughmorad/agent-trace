@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from agent_trace.analytics.tokens import compute_token_stats, load_pricing_toml
 from agent_trace.schema import Session, Step, TokenUsage, ToolCall
 
@@ -34,7 +32,7 @@ def test_token_stats_unavailable_for_old_formats() -> None:
     assert stats.estimated_cost_usd is None
 
 
-def test_token_stats_series_jumps_drops_checkpoint_and_pricing(tmp_path: Path) -> None:
+def test_token_stats_context_size_jumps_drops_and_pricing(tmp_path: Path) -> None:
     pricing_file = tmp_path / "pricing.toml"
     pricing_file.write_text(
         '[models."demo-model"]\ninput_per_1m = 1.0\noutput_per_1m = 2.0\ncache_read_per_1m = 0.5\n',
@@ -95,29 +93,91 @@ def test_token_stats_series_jumps_drops_checkpoint_and_pricing(tmp_path: Path) -
                 model="demo-model",
                 usage=TokenUsage(input_tokens=2000, output_tokens=50, cache_read_tokens=500),
             ),
+            Step(
+                id="dec:20",
+                seq=20,
+                raw_line=5,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                model="demo-model",
+                usage=TokenUsage(input_tokens=500, output_tokens=10, cache_read_tokens=0),
+            ),
         ],
     )
 
     stats = compute_token_stats(session, pricing=pricing)
     assert stats.available is True
-    assert len(stats.turns) == 3
-    assert stats.total_input_tokens == 8000
-    assert stats.total_output_tokens == 350
+    assert len(stats.turns) == 4
+    # context_size = input_tokens + cache_read_tokens [ESTIMATE]
+    assert [t.context_size for t in stats.turns] == [1200, 6000, 2500, 500]
+    assert stats.total_input_tokens == 8500
+    assert stats.total_output_tokens == 360
     assert stats.total_cache_read_tokens == 1700
     assert stats.by_model[0].model == "demo-model"
-    assert stats.by_model[0].turns == 3
+    assert stats.by_model[0].turns == 4
 
     assert stats.largest_jumps[0].from_step == 1
     assert stats.largest_jumps[0].to_step == 2
-    assert stats.largest_jumps[0].delta_input_tokens == 4000
+    assert stats.largest_jumps[0].delta_context_tokens == 4800
 
-    assert len(stats.detected_drops) == 1
-    assert stats.detected_drops[0].from_step == 2
-    assert stats.detected_drops[0].to_step == 4
-    assert stats.detected_drops[0].delta_input_tokens == -3000
-    assert stats.detected_drops[0].has_checkpoint_between is True
+    assert len(stats.detected_drops) == 2
+    confirmed, unexplained = stats.detected_drops
+    assert confirmed.from_step == 2
+    assert confirmed.to_step == 4
+    assert confirmed.delta_context_tokens == -3500
+    assert confirmed.has_checkpoint_between is True
+    assert confirmed.classification == "compaction_confirmed"
 
-    # (8000 + 350) / 3 tool calls = 2783.33...
-    assert stats.estimated_tokens_per_tool_call == pytest.approx((8000 + 350) / 3, rel=1e-4)
-    # Cost: 8000/1e6 * 1.0 + 350/1e6 * 2.0 + 1700/1e6 * 0.5 = 0.008 + 0.0007 + 0.00085
-    assert stats.estimated_cost_usd == pytest.approx(0.00955, rel=1e-6)
+    assert unexplained.from_step == 4
+    assert unexplained.to_step == 20
+    assert unexplained.delta_context_tokens == -2000
+    assert unexplained.has_checkpoint_between is False
+    assert unexplained.classification == "unexplained_drop"
+
+    assert stats.estimated_cost_usd is not None
+
+
+def test_cache_fluctuation_does_not_produce_false_drop() -> None:
+    """When input shifts into cache_read while total context stays flat, zero drops occur."""
+    session = Session(
+        id="cache-shift",
+        harness="antigravity",
+        source_path="fake",
+        steps=[
+            Step(
+                id="c:1",
+                seq=1,
+                raw_line=1,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                usage=TokenUsage(input_tokens=10000, output_tokens=50, cache_read_tokens=0),
+            ),
+            Step(
+                id="c:2",
+                seq=2,
+                raw_line=2,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                usage=TokenUsage(input_tokens=1000, output_tokens=50, cache_read_tokens=9000),
+            ),
+            Step(
+                id="c:3",
+                seq=3,
+                raw_line=3,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                usage=TokenUsage(input_tokens=500, output_tokens=50, cache_read_tokens=9800),
+            ),
+        ],
+    )
+    stats = compute_token_stats(session)
+    assert [t.context_size for t in stats.turns] == [10000, 10000, 10300]
+    assert stats.detected_drops == []

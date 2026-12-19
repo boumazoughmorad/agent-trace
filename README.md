@@ -47,6 +47,26 @@ uv run agent-trace analyze <session-id-or-path> --json --idle-threshold 300
 uv run agent-trace analyze <session-id-or-path> --pricing pricing.example.toml
 ```
 
+Launch the local, read-only web UI (binds to `127.0.0.1:8765`, no CDN, no telemetry):
+
+```bash
+uv run agent-trace serve
+uv run agent-trace serve --port 8765 --session-path /path/to/brain-folder --pricing pricing.example.toml
+```
+
+## Security Model
+
+- **Localhost & read-only:** Binds to `127.0.0.1` only (`--unsafe-host` required to override). No write endpoints, no CORS headers.
+- **DNS-rebinding & path-traversal protection:** Strict `Host` header check and opaque session IDs (never raw paths in URLs).
+- **Safe rendering:** Zero `innerHTML` and zero external CDN requests (Preact, htm, and uPlot are vendored locally).
+- **Redaction default:** Home paths are replaced with `<HOME>` unless `--allow-unredacted` is passed at startup.
+
+See [docs/security.md](docs/security.md) for the full threat model.
+
+## Screenshots
+
+*(Placeholder — screenshots will be added in a later release.)*
+
 ## Development Checks
 
 ```bash
