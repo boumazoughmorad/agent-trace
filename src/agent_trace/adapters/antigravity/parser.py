@@ -20,6 +20,7 @@ from agent_trace.schema import (
     StepSource,
     StepStatus,
     ThinkingBlock,
+    TokenUsage,
     ToolCall,
     ToolCategory,
     ToolResult,
@@ -41,6 +42,10 @@ _ENVELOPE_KEYS = frozenset(
         "error",
         "error_code",
         "exit_code",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
     }
 )
 
@@ -425,9 +430,7 @@ def _derive_session_id(path: Path, brain_root: Path | None) -> str:
 
 def _infer_format_hint(steps: list[Step]) -> str | None:
     raw_types = {s.raw_type for s in steps}
-    if any(
-        "model" in s.extra or "input_tokens" in s.extra or "output_tokens" in s.extra for s in steps
-    ):
+    if any(s.model is not None or s.usage is not None for s in steps):
         return "dec-style"
     has_exit_code = any(
         s.tool_result is not None and s.tool_result.exit_code is not None for s in steps
@@ -589,6 +592,21 @@ def parse_session(path: str | Path) -> Session:
 
             extra = {k: v for k, v in record.items() if k not in _ENVELOPE_KEYS}
 
+            raw_model = record.get("model")
+            model_name = raw_model if isinstance(raw_model, str) and raw_model else None
+            in_tok = _extract_int(record.get("input_tokens"))
+            out_tok = _extract_int(record.get("output_tokens"))
+            cache_tok = _extract_int(record.get("cache_read_tokens"))
+            usage = (
+                TokenUsage(
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    cache_read_tokens=cache_tok,
+                )
+                if (in_tok is not None or out_tok is not None or cache_tok is not None)
+                else None
+            )
+
             steps.append(
                 Step(
                     id=f"{session_id}:{seq}",
@@ -601,6 +619,8 @@ def parse_session(path: str | Path) -> Session:
                     raw_type=raw_type,
                     text=content_str if kind != "tool_result" else None,
                     thinking=thinking_block,
+                    model=model_name,
+                    usage=usage,
                     tool_calls=tool_calls,
                     tool_result=tool_result,
                     error=error_info,

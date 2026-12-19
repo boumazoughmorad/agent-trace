@@ -206,10 +206,13 @@ def test_parse_dec_style_multi_call_and_token_extras() -> None:
     assert len(session.steps) == 8
 
     first_assistant = next(s for s in session.steps if s.seq == 1)
-    assert first_assistant.extra["model"] == "demo-model"
-    assert first_assistant.extra["input_tokens"] == 1200
-    assert first_assistant.extra["output_tokens"] == 80
-    assert first_assistant.extra["cache_read_tokens"] == 400
+    assert first_assistant.model == "demo-model"
+    assert first_assistant.usage is not None
+    assert first_assistant.usage.input_tokens == 1200
+    assert first_assistant.usage.output_tokens == 80
+    assert first_assistant.usage.cache_read_tokens == 400
+    assert "model" not in first_assistant.extra
+    assert "input_tokens" not in first_assistant.extra
     assert [c.paired_step_seq for c in first_assistant.tool_calls] == [2, 3]
 
     read_res = next(s for s in session.steps if s.seq == 2)

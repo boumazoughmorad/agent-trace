@@ -12,6 +12,7 @@ from agent_trace.schema import (
     Session,
     Step,
     ThinkingBlock,
+    TokenUsage,
     ToolCall,
     ToolResult,
 )
@@ -29,11 +30,33 @@ def test_minimal_step_defaults() -> None:
     )
     assert step.text is None
     assert step.thinking is None
+    assert step.model is None
+    assert step.usage is None
     assert step.tool_calls == []
     assert step.tool_result is None
     assert step.error is None
     assert step.truncated_fields == []
     assert step.extra == {}
+
+
+def test_step_model_and_token_usage_round_trip() -> None:
+    step = Step(
+        id="sess-1:1",
+        seq=1,
+        raw_line=2,
+        kind="assistant",
+        source="model",
+        status="done",
+        raw_type="PLANNER_RESPONSE",
+        model="demo-model",
+        usage=TokenUsage(input_tokens=100, output_tokens=20, cache_read_tokens=50),
+    )
+    restored = Step.model_validate_json(step.model_dump_json())
+    assert restored.model == "demo-model"
+    assert restored.usage is not None
+    assert restored.usage.input_tokens == 100
+    assert restored.usage.output_tokens == 20
+    assert restored.usage.cache_read_tokens == 50
 
 
 def test_step_preserves_extra_losslessly() -> None:
