@@ -23,11 +23,11 @@ Any derived metric that relies on inference rather than a direct field is marked
 
 ## 2. NOT Possible (JSONL v1)
 
-| Analytic | Reason | Possible in v2 (SQLite/Protobuf)? |
+| Analytic | Reason | Availability by Format Style |
 | :--- | :--- | :--- |
-| Exact token counts (input / output / cache) | Absent from JSONL | Maybe — `gen_metadata` BLOB has 1 row per `PLANNER_RESPONSE` (144/144 in `session-c`). Unverified. |
-| Exact dollar cost / credit usage | No tokens, pricing, or model name in JSONL | Maybe — depends on `gen_metadata` decoding. |
-| Model name / version per turn | Absent from JSONL | Maybe — depends on `gen_metadata` decoding. |
+| Token counts (`input_tokens`, `output_tokens`, `cache_read_tokens`) | Absent from older JSONL | **ABSENT** in `jul-style`, `aug26-style`, `aug27-style`. **PRESENT** (raw) in `dec-style` (`agy 1.6.x`). |
+| Model name | Absent from older JSONL | **ABSENT** in `jul-style`, `aug26-style`, `aug27-style`. **PRESENT** in `dec-style` (`agy 1.6.x`). |
+| Exact dollar cost / credit usage | No prices in transcript | Never in JSONL; optional **`[ESTIMATE]`** in `dec-style` only with user-supplied `--pricing`. |
 | Exact per-step execution duration | Only 1s `created_at` start timestamp | Maybe — `steps.metadata` / `gen_metadata` / `executor_metadata` BLOBs. |
 | Guaranteed tool call ↔ result ID join | No call IDs in JSONL | Maybe — `steps.step_payload` BLOB. |
 | Exit code for backgrounded commands | `exit_code` omitted when `status == "RUNNING"` | Maybe — `executor_metadata` / `task_details` BLOB or parsing task log footer. |

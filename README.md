@@ -39,6 +39,14 @@ uv run agent-trace summary <session-id-or-path> --json
 uv run agent-trace summary <session-id-or-path> --no-redact-home
 ```
 
+Run full analytics (`timeline`, `tools`, `files`, `loops [ESTIMATE]`, and `tokens` on `dec-style` transcripts; see [docs/analytics.md](docs/analytics.md)):
+
+```bash
+uv run agent-trace analyze <session-id-or-path>
+uv run agent-trace analyze <session-id-or-path> --json --idle-threshold 300
+uv run agent-trace analyze <session-id-or-path> --pricing pricing.example.toml
+```
+
 ## Development Checks
 
 ```bash
