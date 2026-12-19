@@ -181,3 +181,71 @@ def test_cache_fluctuation_does_not_produce_false_drop() -> None:
     stats = compute_token_stats(session)
     assert [t.context_size for t in stats.turns] == [10000, 10000, 10300]
     assert stats.detected_drops == []
+
+
+def test_duplicate_seq_pair_ignored_by_drop_detector() -> None:
+    """Two assistant records sharing the same seq must not trigger a context drop."""
+    session = Session(
+        id="dup-seq",
+        harness="antigravity",
+        source_path="fake",
+        steps=[
+            Step(
+                id="d:1",
+                seq=1,
+                raw_line=1,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                usage=TokenUsage(input_tokens=1000, output_tokens=20, cache_read_tokens=500),
+            ),
+            Step(
+                id="d:1#2",
+                seq=1,
+                raw_line=2,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                usage=TokenUsage(input_tokens=400, output_tokens=10, cache_read_tokens=0),
+            ),
+        ],
+    )
+    stats = compute_token_stats(session)
+    assert stats.detected_drops == []
+
+
+def test_cross_segment_pair_ignored_by_drop_detector() -> None:
+    """A drop across a restart boundary (segment 0 -> segment 1) is NOT a context drop."""
+    session = Session(
+        id="restart-drop",
+        harness="antigravity",
+        source_path="fake",
+        steps=[
+            Step(
+                id="r:2",
+                seq=2,
+                segment=0,
+                raw_line=1,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                usage=TokenUsage(input_tokens=5000, output_tokens=50, cache_read_tokens=1000),
+            ),
+            Step(
+                id="r:1#2",
+                seq=1,
+                segment=1,
+                raw_line=2,
+                kind="assistant",
+                source="model",
+                status="done",
+                raw_type="PLANNER_RESPONSE",
+                usage=TokenUsage(input_tokens=500, output_tokens=10, cache_read_tokens=0),
+            ),
+        ],
+    )
+    stats = compute_token_stats(session)
+    assert stats.detected_drops == []

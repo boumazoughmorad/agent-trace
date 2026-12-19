@@ -1,0 +1,4 @@
+{"step_index":0,"type":"USER_INPUT","source":"USER_EXPLICIT","status":"DONE","created_at":"2026-12-19T12:00:00Z","content":"First turn."}
+{"step_index":1,"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","created_at":"2026-12-19T12:00:01Z","model":"demo-model","input_tokens":1000,"output_tokens":20,"cache_read_tokens":500,"content":"First attempt."}
+{"step_index":1,"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","created_at":"2026-12-19T12:00:10Z","model":"demo-model","input_tokens":600,"output_tokens":10,"cache_read_tokens":0,"content":"Retried step 1."}
+{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","created_at":"2026-12-19T12:00:15Z","model":"demo-model","input_tokens":1100,"output_tokens":20,"cache_read_tokens":500,"content":"Done."}

@@ -406,6 +406,8 @@ def _pair_tool_calls(steps: list[Step], warnings: list[ParseWarning]) -> None:
         call_idx = 0
         while j < n and call_idx < len(step.tool_calls):
             candidate = steps[j]
+            if candidate.segment != step.segment:
+                break
             if candidate.raw_type in _SYSTEM_NON_RESULT_TYPES or candidate.kind in (
                 "system",
                 "checkpoint",
@@ -492,6 +494,15 @@ def parse_session(path: str | Path) -> Session:
 
     steps: list[Step] = []
     seen_seqs: list[int] = []
+    seq_counts: dict[int, int] = {}
+    current_segment = 0
+    seg_max_seq: int | None = None
+    seg_max_ts: str | None = None
+    seg_seqs_seen: dict[int, int] = {}
+    seg_start_line: int | None = None
+    seg_last_line = 0
+    seg_step_count = 0
+    restart_events: list[tuple[int, int, int, int]] = []
 
     with transcript_path.open("r", encoding="utf-8-sig") as handle:
         for line_no, raw_line in enumerate(handle, start=1):
@@ -528,6 +539,67 @@ def parse_session(path: str | Path) -> Session:
             seq = seq_val if seq_val is not None else len(steps)
             seen_seqs.append(seq)
 
+            created_at = record.get("created_at")
+            if not isinstance(created_at, str):
+                created_at = None
+
+            # Detect a restart: lower step_index than the current segment's max
+            # while created_at is strictly newer (or timestamps are absent).
+            is_restart = False
+            if seg_max_seq is not None and seq < seg_max_seq:
+                if created_at is not None and seg_max_ts is not None:
+                    is_restart = created_at > seg_max_ts
+                else:
+                    is_restart = seq in seg_seqs_seen
+            elif (
+                seg_max_seq is not None
+                and seq == seg_max_seq
+                and created_at is not None
+                and seg_max_ts is not None
+                and created_at > seg_max_ts
+            ):
+                is_restart = True
+
+            if is_restart:
+                restart_events.append(
+                    (current_segment + 1, line_no, seg_last_line, seg_step_count)
+                )
+                current_segment += 1
+                seg_max_seq = seq
+                seg_max_ts = created_at
+                seg_seqs_seen = {}
+                seg_start_line = line_no
+                seg_step_count = 0
+            else:
+                if seg_start_line is None:
+                    seg_start_line = line_no
+                if seg_max_seq is None or seq > seg_max_seq:
+                    seg_max_seq = seq
+                if created_at is not None and (seg_max_ts is None or created_at > seg_max_ts):
+                    seg_max_ts = created_at
+
+            seg_last_line = line_no
+            seg_step_count += 1
+
+            occ = seq_counts.get(seq, 0) + 1
+            seq_counts[seq] = occ
+            step_id = f"{session_id}:{seq}" if occ == 1 else f"{session_id}:{seq}#{occ}"
+
+            seg_occ = seg_seqs_seen.get(seq, 0) + 1
+            seg_seqs_seen[seq] = seg_occ
+            if seg_occ > 1:
+                warnings.append(
+                    ParseWarning(
+                        code="DUPLICATE_STEP_INDEX",
+                        message=(
+                            f"Duplicate step_index {seq} in segment {current_segment} "
+                            f"(occurrence #{seg_occ})"
+                        ),
+                        raw_line=line_no,
+                        step_seq=seq,
+                    )
+                )
+
             raw_source = record.get("source")
             source: StepSource = (
                 _SOURCE_MAP.get(raw_source, "unknown") if isinstance(raw_source, str) else "unknown"
@@ -536,9 +608,6 @@ def parse_session(path: str | Path) -> Session:
             status: StepStatus = (
                 _STATUS_MAP.get(raw_status, "unknown") if isinstance(raw_status, str) else "unknown"
             )
-            created_at = record.get("created_at")
-            if not isinstance(created_at, str):
-                created_at = None
 
             mapping = _TYPE_MAP.get(raw_type)
             if mapping is None:
@@ -640,8 +709,9 @@ def parse_session(path: str | Path) -> Session:
 
             steps.append(
                 Step(
-                    id=f"{session_id}:{seq}",
+                    id=step_id,
                     seq=seq,
+                    segment=current_segment,
                     raw_line=line_no,
                     kind=kind,
                     source=source,
@@ -660,23 +730,46 @@ def parse_session(path: str | Path) -> Session:
                 )
             )
 
-    # Detect out-of-order flush before sorting
-    for prev, curr in zip(seen_seqs, seen_seqs[1:], strict=False):
-        if curr < prev:
+    # Emit STEP_INDEX_RESTART warnings (one per segment restart)
+    total_segments = current_segment + 1
+    for new_seg, start_ln, prev_end_ln, prev_count in restart_events:
+        warnings.append(
+            ParseWarning(
+                code="STEP_INDEX_RESTART",
+                message=(
+                    f"step_index restarted at line {start_ln} (segment {new_seg}/{total_segments}; "
+                    f"previous segment ended at line {prev_end_ln} with {prev_count} step(s))"
+                ),
+                raw_line=start_ln,
+                step_seq=None,
+            )
+        )
+
+    # Detect out-of-order flush within each segment before sorting
+    prev_by_seg: dict[int, int] = {}
+    for step in steps:
+        prev_seq = prev_by_seg.get(step.segment)
+        if prev_seq is not None and step.seq < prev_seq:
             warnings.append(
                 ParseWarning(
                     code="OUT_OF_ORDER_STEP",
-                    message=f"step_index moved backward from {prev} to {curr}",
-                    step_seq=curr,
+                    message=(
+                        f"step_index moved backward from {prev_seq} to {step.seq} "
+                        f"in segment {step.segment}"
+                    ),
+                    step_seq=step.seq,
                 )
             )
+        prev_by_seg[step.segment] = step.seq
 
-    # Canonical sort: step_index, then created_at (missing last), then raw_line
-    steps.sort(key=lambda s: (s.seq, s.created_at is None, s.created_at or "", s.raw_line))
+    # Canonical sort: segment order preserved, step_index sorted ONLY inside each segment
+    steps.sort(
+        key=lambda s: (s.segment, s.seq, s.created_at is None, s.created_at or "", s.raw_line)
+    )
 
-    # Detect gaps in canonical sequence
+    # Detect gaps inside each segment only
     for prev_s, curr_s in zip(steps, steps[1:], strict=False):
-        if curr_s.seq > prev_s.seq + 1:
+        if curr_s.segment == prev_s.segment and curr_s.seq > prev_s.seq + 1:
             warnings.append(
                 ParseWarning(
                     code="STEP_INDEX_GAP",

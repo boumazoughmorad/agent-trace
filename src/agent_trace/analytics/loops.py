@@ -175,22 +175,29 @@ def detect_loops(
     error_threshold: int = 3,
     error_window_steps: int = 10,
 ) -> list[LoopFinding]:
-    """Run all three [ESTIMATE] loop and error-burst detectors."""
+    """Run all three [ESTIMATE] loop/error detectors per segment (never crossing restarts)."""
+    by_segment: dict[int, list[int]] = defaultdict(list)
+    for idx, step in enumerate(session.steps):
+        by_segment[step.segment].append(idx)
+
     findings: list[LoopFinding] = []
-    findings.extend(
-        _detect_repeated_tool_calls(
-            session,
-            repeat_threshold=repeat_threshold,
-            repeat_window_steps=repeat_window_steps,
+    for seg_id in sorted(by_segment):
+        seg_steps = [session.steps[i] for i in by_segment[seg_id]]
+        seg_session = session.model_copy(update={"steps": seg_steps})
+        findings.extend(
+            _detect_repeated_tool_calls(
+                seg_session,
+                repeat_threshold=repeat_threshold,
+                repeat_window_steps=repeat_window_steps,
+            )
         )
-    )
-    findings.extend(_detect_repeated_file_edits(session, edit_threshold=edit_threshold))
-    findings.extend(
-        _detect_error_bursts(
-            session,
-            error_threshold=error_threshold,
-            error_window_steps=error_window_steps,
+        findings.extend(_detect_repeated_file_edits(seg_session, edit_threshold=edit_threshold))
+        findings.extend(
+            _detect_error_bursts(
+                seg_session,
+                error_threshold=error_threshold,
+                error_window_steps=error_window_steps,
+            )
         )
-    )
     findings.sort(key=lambda f: (f.start_step, f.detector))
     return findings

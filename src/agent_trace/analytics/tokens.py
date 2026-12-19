@@ -33,6 +33,7 @@ class TokenTurn(BaseModel):
     """Per-assistant-turn raw token counts plus [ESTIMATE] ``context_size``."""
 
     seq: int
+    segment: int = 0
     model: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
@@ -135,6 +136,7 @@ def compute_token_stats(
                 turns.append(
                     TokenTurn(
                         seq=step.seq,
+                        segment=step.segment,
                         model=step.model,
                         input_tokens=in_tok,
                         output_tokens=out_tok,
@@ -196,6 +198,8 @@ def compute_token_stats(
     drops: list[ContextChange] = []
     used_checkpoints: set[int] = set()
     for prev, curr in zip(turns, turns[1:], strict=False):
+        if prev.segment != curr.segment or prev.seq == curr.seq:
+            continue
         delta = curr.context_size - prev.context_size
         has_cp_between = any(prev.seq < cp < curr.seq for cp in checkpoint_seqs)
         matching_cps = [

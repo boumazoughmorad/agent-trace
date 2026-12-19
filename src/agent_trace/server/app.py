@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from agent_trace import __version__
 from agent_trace.adapters.antigravity import SessionRef, discover_sessions, parse_session
 from agent_trace.analytics import ModelPricing, analyze_session
 from agent_trace.redaction import redact_home_paths
@@ -160,6 +161,7 @@ def _serialize_step_preview(
     tool_names = [c.name for c in step.tool_calls]
     raw_preview = {
         "seq": step.seq,
+        "segment": step.segment,
         "kind": step.kind,
         "source": step.source,
         "status": step.status,
@@ -232,7 +234,7 @@ def create_app(
 
     @app.get("/api/v1/health")
     def health() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "ok", "version": __version__}
 
     @app.get("/api/v1/sessions")
     def list_sessions() -> dict[str, Any]:

@@ -236,6 +236,7 @@ tr.clickable:hover td { background: var(--surface-alt); }
 .vrow:hover { background: var(--surface-alt); }
 .vrow.selected { background: var(--accent-soft); }
 .vrow.err-row { border-left: 3px solid var(--danger); }
+.vrow.restart-row { border-top: 2px dashed var(--warn); }
 
 .vrow-top {
   display: flex;

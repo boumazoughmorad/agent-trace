@@ -14,6 +14,12 @@ runner = CliRunner()
 FIXTURES = Path(__file__).parent / "fixtures" / "antigravity"
 
 
+def test_cli_version_flag() -> None:
+    res = runner.invoke(app, ["--version"])
+    assert res.exit_code == 0
+    assert "agent-trace 0.1.0" in res.stdout
+
+
 def test_redact_home_paths_windows_and_posix() -> None:
     assert redact_home_paths(r"C:\Users\alice\project\file.py") == r"<HOME>\project\file.py"
     assert redact_home_paths("/home/bob/work/app.py") == "<HOME>/work/app.py"

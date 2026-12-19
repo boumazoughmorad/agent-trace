@@ -7,28 +7,65 @@ name = "agent-trace"
 version = "0.1.0"
 description = "Local-first, read-only viewer and analyzer for AI coding-agent session transcripts."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.11"
+keywords = [
+    "antigravity",
+    "coding-agent",
+    "transcript",
+    "analytics",
+    "observability",
+    "local-first",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Debuggers",
+]
 dependencies = [
-    "fastapi>=0.168.3",
+    "fastapi>=0.115",
     "pydantic>=2.7,<3",
     "typer>=0.12,<1",
-    "uvicorn>=0.58.0",
+    "uvicorn>=0.30",
 ]
+
+[project.urls]
+Homepage = "https://github.com/boumazough/agent-trace"
+Repository = "https://github.com/boumazough/agent-trace"
+Issues = "https://github.com/boumazough/agent-trace/issues"
+Changelog = "https://github.com/boumazough/agent-trace/blob/main/CHANGELOG.md"
 
 [project.scripts]
 agent-trace = "agent_trace.cli.main:app"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28",
     "pytest>=8.0",
     "ruff>=0.6",
     "mypy>=1.11",
-    "httpx>=0.29.0",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agent_trace"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/local-samples",
+    "/.venv",
+    "/.mypy_cache",
+    "/.ruff_cache",
+    "/.pytest_cache",
+    "/dist",
+]
 
 [tool.ruff]
 target-version = "py311"

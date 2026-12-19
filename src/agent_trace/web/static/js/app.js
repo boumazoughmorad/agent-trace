@@ -1,5 +1,5 @@
 import { h, render } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { fetchJson, fmtBytes, fmtDate } from "./api.js";
 import { TimelineTab } from "./timeline.js";
@@ -31,6 +31,18 @@ function SessionsList() {
   const [search, setSearch] = useState("");
   const [variant, setVariant] = useState("all");
   const [sortBy, setSortBy] = useState("mtime");
+  const searchRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -67,8 +79,9 @@ function SessionsList() {
     <div class="card">
       <div class="controls">
         <input
+          ref=${searchRef}
           type="search"
-          placeholder="Search session id..."
+          placeholder="Search session id… (press /)"
           value=${search}
           onInput=${(e) => setSearch(e.currentTarget.value)}
         />
@@ -86,8 +99,23 @@ function SessionsList() {
       ${error && html`<div class="error-banner">${error}</div>`}
       ${loading
         ? html`<div class="empty-state">Loading sessions…</div>`
-        : filtered.length === 0
-          ? html`<div class="empty-state">No sessions match the current filter.</div>`
+        : sessions.length === 0
+          ? html`
+              <div class="empty-state">
+                <p><strong>No Antigravity sessions found.</strong></p>
+                <p class="muted">
+                  Searched default roots (<span class="mono">~/.gemini/antigravity</span>,
+                  <span class="mono"> ~/.gemini/antigravity-ide</span>,
+                  <span class="mono"> ~/.gemini/antigravity-cli</span>).
+                </p>
+                <p class="muted">
+                  Try <span class="mono">agent-trace serve --demo</span>, or pass
+                  <span class="mono"> --root PATH</span> / <span class="mono">--session-path PATH</span>.
+                </p>
+              </div>
+            `
+          : filtered.length === 0
+            ? html`<div class="empty-state">No sessions match the current filter.</div>`
           : html`
               <table>
                 <thead>
@@ -209,9 +237,13 @@ function SessionView({ sessionId, tab, initialStepSeq }) {
 
 function App() {
   const [route, setRoute] = useState(parseHash);
+  const [version, setVersion] = useState("");
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
     window.addEventListener("hashchange", onHash);
+    fetchJson("/api/v1/health")
+      .then((d) => setVersion(d.version || ""))
+      .catch(() => {});
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
@@ -220,15 +252,17 @@ function App() {
       <header class="topbar">
         <a href="#/" class="brand">
           <span>agent-trace</span>
-          <span class="pill">local · read-only</span>
         </a>
-        <span class="muted">100% offline · home paths redacted</span>
+        <span class="pill pill-ok">100% local · read-only · redacted</span>
       </header>
       <main class="container">
         ${route.page === "list"
           ? html`<${SessionsList} />`
           : html`<${SessionView} sessionId=${route.sessionId} tab=${route.tab} initialStepSeq=${route.stepSeq} />`}
       </main>
+      <footer class="container muted" style="text-align:center;font-size:12px;padding-top:0;">
+        agent-trace ${version ? `v${version}` : ""} · local-only session viewer · no telemetry
+      </footer>
     </div>
   `;
 }
