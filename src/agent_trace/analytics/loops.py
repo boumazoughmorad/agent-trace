@@ -66,8 +66,7 @@ def _detect_repeated_tool_calls(
         while i < len(seqs):
             window_end = i
             while (
-                window_end + 1 < len(seqs)
-                and seqs[window_end + 1] - seqs[i] <= repeat_window_steps
+                window_end + 1 < len(seqs) and seqs[window_end + 1] - seqs[i] <= repeat_window_steps
             ):
                 window_end += 1
             count = window_end - i + 1

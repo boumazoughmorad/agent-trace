@@ -24,7 +24,11 @@ def test_repeated_tool_call_positive_and_paginated_read_negative() -> None:
                 tool_calls=[
                     ToolCall(
                         name="view_file",
-                        args={"AbsolutePath": r"C:\Users\demo\big.py", "StartLine": 1, "EndLine": 50},
+                        args={
+                            "AbsolutePath": r"C:\Users\demo\big.py",
+                            "StartLine": 1,
+                            "EndLine": 50,
+                        },
                     )
                 ],
             ),
@@ -39,7 +43,11 @@ def test_repeated_tool_call_positive_and_paginated_read_negative() -> None:
                 tool_calls=[
                     ToolCall(
                         name="view_file",
-                        args={"AbsolutePath": r"C:\Users\demo\big.py", "StartLine": 51, "EndLine": 100},
+                        args={
+                            "AbsolutePath": r"C:\Users\demo\big.py",
+                            "StartLine": 51,
+                            "EndLine": 100,
+                        },
                     )
                 ],
             ),
@@ -54,7 +62,11 @@ def test_repeated_tool_call_positive_and_paginated_read_negative() -> None:
                 tool_calls=[
                     ToolCall(
                         name="view_file",
-                        args={"AbsolutePath": r"C:\Users\demo\big.py", "StartLine": 101, "EndLine": 150},
+                        args={
+                            "AbsolutePath": r"C:\Users\demo\big.py",
+                            "StartLine": 101,
+                            "EndLine": 150,
+                        },
                     )
                 ],
             ),
@@ -187,4 +199,8 @@ def test_error_burst_positive_and_spread_negative() -> None:
             for seq in (0, 20, 40)
         ],
     )
-    assert [f for f in detect_loops(spread, error_threshold=3, error_window_steps=10) if f.detector == "error_burst"] == []
+    assert [
+        f
+        for f in detect_loops(spread, error_threshold=3, error_window_steps=10)
+        if f.detector == "error_burst"
+    ] == []

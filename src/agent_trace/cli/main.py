@@ -259,9 +259,7 @@ def _print_report_text(report: SessionReport) -> None:
         if tok.detected_drops:
             typer.echo(f"  context_drops [ESTIMATE]: {len(tok.detected_drops)}")
         if tok.estimated_cost_usd is not None:
-            typer.echo(
-                f"  cost_usd [ESTIMATE]: ${tok.estimated_cost_usd:.6f} ({tok.pricing_note})"
-            )
+            typer.echo(f"  cost_usd [ESTIMATE]: ${tok.estimated_cost_usd:.6f} ({tok.pricing_note})")
 
 
 @app.command()

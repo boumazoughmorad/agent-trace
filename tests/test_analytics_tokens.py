@@ -37,10 +37,7 @@ def test_token_stats_unavailable_for_old_formats() -> None:
 def test_token_stats_series_jumps_drops_checkpoint_and_pricing(tmp_path: Path) -> None:
     pricing_file = tmp_path / "pricing.toml"
     pricing_file.write_text(
-        '[models."demo-model"]\n'
-        "input_per_1m = 1.0\n"
-        "output_per_1m = 2.0\n"
-        "cache_read_per_1m = 0.5\n",
+        '[models."demo-model"]\ninput_per_1m = 1.0\noutput_per_1m = 2.0\ncache_read_per_1m = 0.5\n',
         encoding="utf-8",
     )
     pricing = load_pricing_toml(pricing_file)
