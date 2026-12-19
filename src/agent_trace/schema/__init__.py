@@ -1,1 +1,41 @@
 """Harness-agnostic internal schema."""
+
+from agent_trace.schema.models import (
+    ArtifactRef,
+    BackgroundTask,
+    ErrorInfo,
+    FileAction,
+    FileChange,
+    LineRange,
+    ParseWarning,
+    Session,
+    Step,
+    StepKind,
+    StepSource,
+    StepStatus,
+    ThinkingBlock,
+    ToolCall,
+    ToolCategory,
+    ToolResult,
+    WarningCode,
+)
+
+__all__ = [
+    "ArtifactRef",
+    "BackgroundTask",
+    "ErrorInfo",
+    "FileAction",
+    "FileChange",
+    "LineRange",
+    "ParseWarning",
+    "Session",
+    "Step",
+    "StepKind",
+    "StepSource",
+    "StepStatus",
+    "ThinkingBlock",
+    "ToolCall",
+    "ToolCategory",
+    "ToolResult",
+    "WarningCode",
+]
