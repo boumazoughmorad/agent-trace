@@ -165,8 +165,19 @@ def _extract_file_changes(tool_call: ToolCall) -> list[FileChange]:
             end = _extract_int(args.get("EndLine"))
             lr = LineRange(start=start, end=end) if (start is not None or end is not None) else None
             changes.append(FileChange(path=path, action="read", line_range=lr))
+    elif name == "read_file":
+        path = args.get("Path")
+        if isinstance(path, str) and path:
+            start = _extract_int(args.get("StartLine"))
+            end = _extract_int(args.get("EndLine"))
+            lr = LineRange(start=start, end=end) if (start is not None or end is not None) else None
+            changes.append(FileChange(path=path, action="read", line_range=lr))
     elif name == "write_to_file":
         path = args.get("TargetFile")
+        if isinstance(path, str) and path:
+            changes.append(FileChange(path=path, action="write"))
+    elif name == "write_file":
+        path = args.get("Path")
         if isinstance(path, str) and path:
             changes.append(FileChange(path=path, action="write"))
     elif name in ("replace_file_content", "multi_replace_file_content"):
@@ -176,6 +187,10 @@ def _extract_file_changes(tool_call: ToolCall) -> list[FileChange]:
             end = _extract_int(args.get("EndLine"))
             lr = LineRange(start=start, end=end) if (start is not None or end is not None) else None
             changes.append(FileChange(path=path, action="edit", line_range=lr))
+    elif name == "edit_file":
+        path = args.get("Path")
+        if isinstance(path, str) and path:
+            changes.append(FileChange(path=path, action="edit"))
     elif name == "list_dir":
         path = args.get("DirectoryPath")
         if isinstance(path, str) and path:
@@ -411,6 +426,11 @@ def _derive_session_id(path: Path, brain_root: Path | None) -> str:
 
 def _infer_format_hint(steps: list[Step]) -> str | None:
     raw_types = {s.raw_type for s in steps}
+    if any(
+        "model" in s.extra or "input_tokens" in s.extra or "output_tokens" in s.extra
+        for s in steps
+    ):
+        return "dec-style"
     has_exit_code = any(
         s.tool_result is not None and s.tool_result.exit_code is not None for s in steps
     )

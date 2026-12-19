@@ -197,3 +197,35 @@ def test_parse_handles_utf8_bom_and_multi_call_mismatch(tmp_path: Path) -> None:
 def test_parse_missing_transcript_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         parse_session(tmp_path)
+
+
+def test_parse_dec_style_multi_call_and_token_extras() -> None:
+    session = parse_session(FIXTURES / "dec-style")
+    assert session.format_version_hint == "dec-style"
+    assert session.warnings == []
+    assert len(session.steps) == 8
+
+    first_assistant = next(s for s in session.steps if s.seq == 1)
+    assert first_assistant.extra["model"] == "demo-model"
+    assert first_assistant.extra["input_tokens"] == 1200
+    assert first_assistant.extra["output_tokens"] == 80
+    assert first_assistant.extra["cache_read_tokens"] == 400
+    assert [c.paired_step_seq for c in first_assistant.tool_calls] == [2, 3]
+
+    read_res = next(s for s in session.steps if s.seq == 2)
+    assert read_res.tool_result is not None
+    assert read_res.tool_result.file_changes[0].action == "read"
+    assert read_res.tool_result.file_changes[0].path.endswith("config.py")
+
+    write_res = next(s for s in session.steps if s.seq == 3)
+    assert write_res.tool_result is not None
+    assert write_res.tool_result.file_changes[0].action == "write"
+    assert write_res.tool_result.file_changes[0].path.endswith("helper.py")
+
+    edit_res = next(s for s in session.steps if s.seq == 5)
+    assert edit_res.tool_result is not None
+    assert edit_res.tool_result.file_changes[0].action == "edit"
+
+    cmd_res = next(s for s in session.steps if s.seq == 6)
+    assert cmd_res.tool_result is not None
+    assert cmd_res.tool_result.exit_code == 0
